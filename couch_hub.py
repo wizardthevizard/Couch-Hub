@@ -34,8 +34,18 @@ HERE = Path(__file__).resolve().parent
 TOKEN_FILE = HERE / "remote_token.txt"
 IS_WIN = platform.system() == "Windows"
 
-DEFAULT_TV_UA = ("Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 "
-                 "(KHTML, like Gecko) 85.0.4183.93/6.5 TV Safari/537.36")
+# Smart-TV identities for YouTube's TV interface, newest first. If YouTube says the "device no longer fully
+# supports YouTube", Couch Hub moves to the next one and remembers the one that works (apps.json: tv_user_agent).
+TV_USER_AGENTS = [
+    "Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) 120.0.6099.5/8.0 TV Safari/537.36",
+    "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 WebAppManager",
+    "Mozilla/5.0 (Linux armeabi-v7a; Android 12) Cobalt/25.lts.30.1034943-gold (unlike Gecko) v8/8.8.278.17-jit gles "
+    "Starboard/16, Google_ATV_2024/STTE.231215.005 (google, Chromecast) com.google.android.youtube.tv/5.30.301",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/48.0.2564.82 Safari/537.36 Edge/20.02",
+]
+UNSUPPORTED_PHRASES = ("no longer fully supports", "no longer supports youtube", "isn't supported on this device",
+                       "not supported on this device")
 
 
 # ============================================================ keyboard / mouse
@@ -210,7 +220,10 @@ class BrowserCtl:
         self.name, self.exe, self.cdp_port, self.hub_url = name, exe, cdp_port, hub_url
         self.profile_root, self.extra = Path(profile_root), extra_args
         self.profile = str(self.profile_root / f"{name}-profile")
-        self.tv_ua = DEFAULT_TV_UA
+        self.tv_uas = list(TV_USER_AGENTS)
+        self.tv_ua = self.tv_uas[0]
+        self.on_tv_ua = None      # callback to remember a working TV identity
+        self.tv_check = None
         self.session = None
         self.ws = None
         self.reader = None
@@ -315,6 +328,39 @@ class BrowserCtl:
             await self.ws.close()
         self.ws = None
 
+    async def _page_text(self):
+        try:
+            r = await self.call("Runtime.evaluate", {"expression": "document.body ? document.body.innerText : ''",
+                                                      "returnByValue": True})
+            return (r.get("result", {}).get("value") or "").lower()
+        except Exception:
+            return ""
+
+    async def _check_tv(self):
+        """Watch the TV page; if YouTube rejects this TV identity, try the next one."""
+        tried = 0
+        while tried < len(self.tv_uas):
+            bad = False
+            for _ in range(14):                          # the TV app takes a few seconds to render
+                await asyncio.sleep(1)
+                if not self.tv or self.mode != "tv":
+                    return
+                text = await self._page_text()
+                if any(p in text for p in UNSUPPORTED_PHRASES):
+                    bad = True
+                    break
+            if not bad:
+                if self.on_tv_ua:
+                    self.on_tv_ua(self.tv_ua)
+                return
+            tried += 1
+            i = (self.tv_uas.index(self.tv_ua) + 1) % len(self.tv_uas)
+            self.tv_ua = self.tv_uas[i]
+            print(f"  YouTube rejected that TV identity; trying #{i + 1}")
+            await self.call("Emulation.setUserAgentOverride", {"userAgent": self.tv_ua})
+            await self.call("Page.reload", {"ignoreCache": True})
+        print("  YouTube rejected every TV identity; leaving the last one in place")
+
     async def open_url(self, url, tv=False):
         async with self.lock:
             if self.tv and not tv:
@@ -325,6 +371,10 @@ class BrowserCtl:
                 self.tv = True
             await self.call("Page.navigate", {"url": url})
             self.mode = "tv" if tv else "web"
+            if tv:
+                if self.tv_check and not self.tv_check.done():
+                    self.tv_check.cancel()
+                self.tv_check = asyncio.create_task(self._check_tv())
 
     async def current_url(self):
         try:
@@ -868,7 +918,21 @@ async def amain(args):
     extra = os.environ.get("COUCH_BROWSER_ARGS", "").split()
     bname, bexe = find_browser(args.browser or cfg.get("browser", "brave"))
     ctl = BrowserCtl(bname, bexe, args.cdp_port, hub_url, profile_root, extra)
-    ctl.tv_ua = cfg.get("tv_user_agent") or DEFAULT_TV_UA
+    saved = cfg.get("tv_user_agent")
+    if saved:
+        ctl.tv_uas = [saved] + [u for u in TV_USER_AGENTS if u != saved]
+        ctl.tv_ua = saved
+
+    def remember_tv_ua(ua):
+        try:
+            c2 = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if c2.get("tv_user_agent") != ua:
+                c2["tv_user_agent"] = ua
+                cfg_path.write_text(json.dumps(c2, indent=2, ensure_ascii=False), encoding="utf-8")
+                print("  remembered working YouTube TV identity")
+        except Exception as e:
+            print("  couldn't save TV identity:", e)
+    ctl.on_tv_ua = remember_tv_ua
     ctl.session = aiohttp.ClientSession()
 
     inp = DryInput() if args.dry_run else RealInput()
