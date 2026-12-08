@@ -37,6 +37,9 @@ IS_WIN = platform.system() == "Windows"
 # Smart-TV identities for YouTube's TV interface, newest first. If YouTube says the "device no longer fully
 # supports YouTube", Couch Hub moves to the next one and remembers the one that works (apps.json: tv_user_agent).
 TV_USER_AGENTS = [
+    # Sony BRAVIA (Google TV) running the YouTube TV app - the default
+    "Mozilla/5.0 (Linux armeabi-v7a; Android 12) Cobalt/25.lts.30.1034943-gold (unlike Gecko) v8/8.8.278.17-jit gles "
+    "Starboard/16, Sony_ATV_MT5895/BRAVIA.2024 (Sony, BRAVIA 7, Wired) com.google.android.youtube.tv/5.30.301",
     "Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) 120.0.6099.5/8.0 TV Safari/537.36",
     "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 WebAppManager",
     "Mozilla/5.0 (Linux armeabi-v7a; Android 12) Cobalt/25.lts.30.1034943-gold (unlike Gecko) v8/8.8.278.17-jit gles "
