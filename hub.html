@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Couch Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:default}
+body.nocursor{cursor:none}
+button{font:inherit;color:inherit}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;
+  font-family:Manrope,"Segoe UI",system-ui,sans-serif;color:#f2efe9;overflow:hidden;user-select:none}
+.theme{position:absolute;inset:0;display:none}
+.theme.on{display:block}
+.anton{font-family:Anton,Impact,"Arial Narrow",sans-serif;font-weight:400}
+
+/* logo chip */
+.chip{background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
+.chip img{width:72%;height:72%;object-fit:contain}
+.chip .let{font:800 22px Manrope,sans-serif;color:#111}
+.chip.sys{background:rgba(255,255,255,.14)}
+.chip.sys svg{width:56%;height:56%}
+
+/* ---------------- Spotlight ---------------- */
+#spot{background:#0b0c10}
+#spot .top{position:absolute;left:72px;right:72px;top:36px;display:flex;justify-content:space-between;align-items:center}
+.brand{display:flex;align-items:center;gap:14px;font-weight:800;letter-spacing:4px;font-size:15px}
+.brand i{width:12px;height:12px;border-radius:50%;display:block;transition:background .5s}
+.status{display:flex;align-items:center;gap:28px;font-size:18px;color:#b9b6b0}
+.pill{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:#17181d;font-size:14px}
+.pill svg{width:16px;height:16px}
+.clock{font-size:26px;font-weight:700;color:#f2efe9}
+#spot .hero{position:absolute;left:72px;right:72px;top:128px;height:374px;display:flex;gap:56px}
+#spot .htext{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px;min-width:0}
+#spot .hlabel{display:flex;align-items:center;gap:18px}
+#spot .hlabel .chip{width:64px;height:64px;border-radius:16px}
+#spot .hlabel span{font-size:15px;font-weight:700;letter-spacing:3px;transition:color .5s}
+#spot h1{margin:0;font-size:112px;line-height:.95;font-weight:800;letter-spacing:-4px;white-space:nowrap}
+#spot .blurb{margin:0;font-size:22px;color:#a8a5a0;max-width:560px;line-height:1.45;min-height:64px}
+.openbtn{height:60px;padding:0 34px;border-radius:999px;border:0;background:#f2efe9;color:#0b0c10;font:700 19px Manrope,sans-serif;display:inline-flex;align-items:center;gap:10px;align-self:flex-start;cursor:pointer}
+.openbtn svg{width:18px;height:18px}
+#spot .panel{width:620px;border-radius:28px;position:relative;overflow:hidden;display:flex;align-items:flex-end;padding:36px;transition:background .5s}
+.ring{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.2)}
+.r1{width:380px;height:380px;right:-60px;top:-80px;animation:drift1 14s ease-in-out infinite alternate}
+.r2{width:180px;height:180px;right:40px;top:40px;border-color:rgba(255,255,255,.16);animation:drift2 11s ease-in-out infinite alternate}
+.r3{width:300px;height:300px;left:-120px;bottom:-170px;border-color:rgba(255,255,255,.12);animation:drift1 17s ease-in-out infinite alternate-reverse}
+@keyframes drift1{to{transform:translate(-30px,24px) scale(1.06)}}
+@keyframes drift2{to{transform:translate(26px,-18px) scale(.92)}}
+#spot .panel .meta{position:relative;display:flex;flex-direction:column;gap:6px}
+#spot .panel .meta small{font-size:15px;font-weight:700;letter-spacing:2px;color:rgba(255,255,255,.8)}
+#spot .panel .meta b{font-size:30px;font-weight:800;color:#fff}
+#spot .rowwrap{position:absolute;left:72px;right:0;top:554px;height:200px}
+#spot .rlabel{font-size:16px;font-weight:700;letter-spacing:3px;color:#8d8a85;height:20px}
+#spot .track{position:absolute;top:42px;left:0;display:flex;gap:22px;align-items:center;height:156px;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s}
+.tile{width:196px;height:116px;border-radius:20px;display:flex;flex-direction:column;justify-content:space-between;padding:16px 18px;flex-shrink:0;opacity:.82;cursor:pointer;
+  transition:width .3s,height .3s,opacity .3s,box-shadow .3s,outline-color .3s;outline:4px solid transparent;outline-offset:5px}
+.tile .chip{width:40px;height:40px;border-radius:10px}
+.tile span{font-size:20px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.sel{width:236px;height:140px;opacity:1;outline-color:#f2efe9;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+#spot .foot{position:absolute;left:72px;right:72px;bottom:34px;display:flex;justify-content:space-between;font-size:15px;color:#77746f}
+#spot .foot span span{margin-left:28px}
+
+/* ---------------- Index ---------------- */
+#idx{background:#050505;font-family:Inter,Manrope,system-ui,sans-serif}
+#idx .left{position:absolute;left:0;top:0;bottom:0;right:440px;border-right:1px solid #222;padding:44px 0 0 72px;overflow:hidden}
+#idx .tabs{display:flex;gap:32px;font-size:14px;font-weight:700;letter-spacing:2px;height:50px}
+#idx .tabs span{color:#8a8a8a;padding-bottom:8px;border-bottom:2px solid transparent;height:18px;transition:color .3s}
+#idx .tabs span.on{color:var(--acc);border-color:var(--acc)}
+#idx .listbox{position:absolute;top:120px;left:72px;right:0;bottom:0;overflow:hidden;
+  -webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+#idx .list{transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.item{display:flex;align-items:center;gap:0;border-top:1px solid #1c1c1c;padding:7px 0;height:70px;opacity:.3;cursor:pointer;
+  transition:height .4s cubic-bezier(.2,.8,.2,1),opacity .4s}
+.item .bar{width:0;height:0;background:var(--acc);flex-shrink:0;transition:width .3s,height .4s,margin .3s}
+.item .nm{font-size:56px;line-height:1;text-transform:uppercase;white-space:nowrap;color:#ededed;transition:font-size .4s cubic-bezier(.2,.8,.2,1),color .3s}
+.item .ok{margin-left:auto;margin-right:56px;font-size:15px;font-weight:700;letter-spacing:2px;color:#050505;background:var(--acc);padding:10px 18px;opacity:0;transition:opacity .3s;white-space:nowrap}
+.item.near{opacity:.55}
+.item.sel{height:182px;opacity:1}
+.item.sel .bar{width:12px;height:112px;margin-right:24px}
+.item.sel .nm{color:var(--acc)}
+.item.sel .ok{opacity:1}
+#idx .right{position:absolute;right:0;top:0;bottom:0;width:440px;padding:44px 56px 40px 48px;display:flex;flex-direction:column;justify-content:space-between}
+#idx .bigclock{font-size:120px;line-height:1;color:#ededed}
+#idx .date{font-size:18px;color:#8a8a8a}
+#idx .now{display:flex;flex-direction:column;gap:16px}
+#idx .nowhead{display:flex;align-items:center;gap:16px;font-size:13px;font-weight:700;letter-spacing:2px;color:#8a8a8a}
+#idx .nowhead .chip{width:56px;height:56px;border-radius:14px}
+#idx h1{margin:0;font-size:64px;line-height:1;text-transform:uppercase;white-space:nowrap}
+#idx .blurb{margin:0;font-size:17px;line-height:1.55;color:#a3a3a3;min-height:52px}
+#idx .rule{height:1px;background:#222;margin:8px 0}
+#idx .meta{display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:14px}
+#idx .meta .k{color:#8a8a8a}
+#idx .hints{display:flex;flex-direction:column;gap:10px;font-size:14px;color:#8a8a8a}
+#idx .hints .row{display:flex;justify-content:space-between}
+#idx .hints .ph{display:flex;align-items:center;gap:8px;color:#ededed}
+#idx .hints .ph svg{width:14px;height:14px}
+
+/* ---------------- overlays ---------------- */
+#flood{position:absolute;inset:0;pointer-events:none;clip-path:circle(0% at 50% 50%);z-index:50}
+#flood.go{transition:clip-path .5s cubic-bezier(.7,0,.3,1);clip-path:circle(150% at 50% 50%)}
+#flood .fl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:28px}
+#flood .chip{width:120px;height:120px;border-radius:30px}
+#flood b{font:800 72px Manrope,sans-serif;color:#fff}
+.veil{position:absolute;inset:0;background:rgba(0,0,0,.6);display:none;z-index:40;align-items:center;justify-content:center}
+.veil.on{display:flex}
+.dialog{background:#15161b;border-radius:28px;padding:44px 48px;display:flex;flex-direction:column;gap:22px;min-width:560px}
+.dialog h2{margin:0;font-size:36px;font-weight:800}
+.dialog p{margin:0;font-size:19px;color:#a8a5a0}
+.btns{display:flex;gap:14px}
+.btn{height:58px;padding:0 30px;border-radius:999px;border:2px solid #34353b;background:transparent;font:700 18px Manrope,sans-serif;cursor:pointer;color:#f2efe9}
+.btn.pri{background:#f2efe9;color:#0b0c10;border-color:#f2efe9}
+.f:focus{outline:3px solid #f2efe9;outline-offset:4px}
+.f{outline:none}
+
+/* settings */
+#settings{position:absolute;inset:0;background:#0b0c10;z-index:30;display:none;grid-template-columns:340px 1fr}
+#settings.on{display:grid}
+#settings nav{background:#111216;padding:44px 28px;display:flex;flex-direction:column;gap:6px;border-right:1px solid #1d1e23}
+#settings nav h1{margin:0 0 28px 16px;font-size:40px;font-weight:800;letter-spacing:-1px}
+.navb{all:unset;cursor:pointer;padding:14px 16px;border-radius:12px;font-size:18px;font-weight:700;color:#b9b6b0}
+.navb.cur{background:#26272d;color:#f2efe9}
+.navb:focus{background:#f2efe9;color:#0b0c10}
+#settings nav .esc{margin:auto 16px 0;font-size:14px;color:#77746f}
+#settings main{padding:44px 64px;overflow:hidden;position:relative}
+.pane{display:none;flex-direction:column;gap:30px;height:100%}
+.pane.on{display:flex}
+.pane h2{margin:0;font-size:24px;font-weight:800}
+.sh{display:flex;justify-content:space-between;align-items:baseline}
+.sh span{font-size:15px;color:#8d8a85}
+.looks{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.look{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:20px;background:#15161b;outline:1px solid #25262c}
+.look:focus{outline:3px solid #f2efe9;outline-offset:4px}
+.look .pv{height:130px;border-radius:14px;padding:16px;display:flex;gap:12px}
+.look .lt{display:flex;justify-content:space-between;align-items:center}
+.look .lt b{display:block;font-size:20px;font-weight:800}
+.look .lt small{font-size:14px;color:#8d8a85}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid #4a4b52}
+.look.cur .dot{border:7px solid #f2efe9}
+.apps{display:flex;flex-direction:column;gap:8px;overflow:hidden;flex:1;padding:6px 14px 6px 6px;margin:-6px}
+.arow{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.arow .rb{all:unset;cursor:pointer;flex:1;display:flex;align-items:center;gap:18px;height:56px;padding:0 18px;border-radius:14px;background:#15161b;transition:transform .2s,background .2s}
+.arow .rb:focus{outline:3px solid #f2efe9}
+.arow.moving .rb{background:#1f2027;outline:2px solid #f2efe9;transform:translateX(10px);box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.arow.hid .rb{opacity:.5}
+.arow .rb .chip{width:36px;height:36px;border-radius:9px}
+.arow .nm{font-size:19px;font-weight:700;flex:1}
+.arow .cat{font-size:14px;color:#8d8a85;width:80px}
+.arow .mv{font-size:13px;font-weight:800;letter-spacing:1px;color:#0b0c10;background:#f2efe9;padding:6px 12px;border-radius:999px;display:none}
+.arow.moving .mv{display:inline}
+.tog{all:unset;cursor:pointer;width:56px;height:30px;border-radius:999px;padding:3px;box-sizing:border-box;display:flex;background:#3ecf8e;justify-content:flex-end;flex-shrink:0}
+.tog i{width:24px;height:24px;border-radius:50%;background:#fff;display:block}
+.tog.off{background:#34353b;justify-content:flex-start}
+.tog:focus{outline:3px solid #f2efe9;outline-offset:3px}
+.add{all:unset;cursor:pointer;height:52px;border-radius:14px;border:2px dashed #34353b;color:#b9b6b0;font-weight:700;font-size:16px;text-align:center;flex-shrink:0}
+.add:focus{border-color:#f2efe9;color:#f2efe9}
+.field{display:flex;flex-direction:column;gap:8px;font-size:15px;color:#8d8a85}
+.field input{height:56px;border-radius:14px;border:2px solid #2a2b31;background:#0b0c10;color:#f2efe9;font:600 19px Manrope,sans-serif;padding:0 18px;outline:none}
+.field input:focus{border-color:#f2efe9}
+.seg{display:flex;gap:10px;flex-wrap:wrap}
+.seg .btn.cur{background:#f2efe9;color:#0b0c10}
+.qrbox{display:flex;gap:44px;align-items:center}
+.qrbox img{width:300px;height:300px;background:#fff;border-radius:20px;padding:14px}
+.qrbox .url{font-size:18px;color:#b9b6b0;word-break:break-all;max-width:640px}
+.kv{display:grid;grid-template-columns:260px 1fr;gap:16px;font-size:18px}
+.kv span:nth-child(odd){color:#8d8a85}
+#toast{position:absolute;left:50%;bottom:40px;transform:translateX(-50%) translateY(20px);background:#f2efe9;color:#0b0c10;padding:14px 24px;border-radius:999px;font-weight:700;font-size:17px;opacity:0;transition:all .3s;z-index:60;pointer-events:none}
+#toast.on{opacity:1;transform:translateX(-50%)}
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- ============ SPOTLIGHT ============ -->
+  <section class="theme" id="spot">
+    <div class="top">
+      <div class="brand"><i id="s-dot"></i>COUCH HUB</div>
+      <div class="status">
+        <span class="pill" id="s-phone"></span>
+        <span class="date" id="s-date"></span>
+        <span class="clock" id="s-clock"></span>
+      </div>
+    </div>
+    <div class="hero">
+      <div class="htext">
+        <div class="hlabel"><div class="chip" id="s-logo"></div><span id="s-label"></span></div>
+        <h1 id="s-name"></h1>
+        <p class="blurb" id="s-blurb"></p>
+        <button class="openbtn" id="s-open"><svg viewBox="0 0 24 24" fill="#0b0c10" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Open</span></button>
+      </div>
+      <div class="panel" id="s-panel">
+        <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+        <div class="meta"><small id="s-mk">LAST OPENED</small><b id="s-mv"></b></div>
+      </div>
+    </div>
+    <div class="rowwrap">
+      <div class="rlabel" id="s-rlabel"></div>
+      <div class="track" id="s-track"></div>
+    </div>
+    <div class="foot">
+      <span id="s-next"></span>
+      <span><span>◀ ▶ Move</span><span>▲ ▼ Section</span><span>OK Open</span><span>⌂ Home from anywhere</span><span>☰ Settings</span></span>
+    </div>
+  </section>
+
+  <!-- ============ INDEX ============ -->
+  <section class="theme" id="idx">
+    <div class="left">
+      <div class="tabs" id="i-tabs"></div>
+      <div class="listbox"><div class="list" id="i-list"></div></div>
+    </div>
+    <div class="right">
+      <div>
+        <div class="bigclock anton" id="i-clock"></div>
+        <div class="date" id="i-date"></div>
+      </div>
+      <div class="now">
+        <div class="nowhead"><div class="chip" id="i-logo"></div>NOW SELECTED</div>
+        <h1 class="anton" id="i-name"></h1>
+        <p class="blurb" id="i-blurb"></p>
+        <div class="rule"></div>
+        <div class="meta">
+          <span class="k">Last opened</span><span id="i-last"></span>
+          <span class="k">Section</span><span id="i-sec"></span>
+          <span class="k">Sleep timer</span><span id="i-sleep" style="color:var(--acc)"></span>
+        </div>
+      </div>
+      <div class="hints">
+        <div class="row"><span>▲ ▼ Move</span><span>◀ ▶ Section</span><span>⌂ Home</span><span>☰ Settings</span></div>
+        <div class="ph" id="i-phone"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section id="settings">
+    <nav>
+      <h1>Settings</h1>
+      <button class="navb f" data-pane="look">Look &amp; apps</button>
+      <button class="navb f" data-pane="phone">Phone remote</button>
+      <button class="navb f" data-pane="power">Sleep &amp; power</button>
+      <button class="navb f" data-pane="about">About</button>
+      <span class="esc">Esc or Back closes settings</span>
+    </nav>
+    <main>
+      <div class="pane" id="p-look">
+        <div style="display:flex;flex-direction:column;gap:18px">
+          <div class="sh"><h2>Look</h2><span>Applies instantly</span></div>
+          <div class="looks">
+            <button class="look f" data-theme="spotlight">
+              <div class="pv" style="background:#0b0c10;flex-direction:column;gap:10px">
+                <div style="display:flex;gap:12px;flex:1">
+                  <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px"><div style="width:60%;height:14px;background:#f2efe9;border-radius:3px"></div><div style="width:85%;height:6px;background:#3a3b40;border-radius:3px"></div></div>
+                  <div style="width:42%;border-radius:10px;background:#c8070f"></div>
+                </div>
+                <div style="display:flex;gap:8px"><div style="width:52px;height:26px;border-radius:6px;background:#d6002b"></div><div style="width:52px;height:26px;border-radius:6px;background:#c8070f;outline:2px solid #fff;outline-offset:2px"></div><div style="width:52px;height:26px;border-radius:6px;background:#1172c9"></div><div style="width:52px;height:26px;border-radius:6px;background:#2a3ad1"></div></div>
+              </div>
+              <div class="lt"><span><b>Spotlight</b><small>Big feature area, row of tiles</small></span><i class="dot"></i></div>
+            </button>
+            <button class="look f" data-theme="index">
+              <div class="pv" style="background:#050505">
+                <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:7px"><div style="width:40%;height:8px;background:#3a3a3a"></div><div style="display:flex;gap:6px;align-items:center"><div style="width:5px;height:30px;background:var(--acc)"></div><div style="width:75%;height:26px;background:var(--acc)"></div></div><div style="width:50%;height:8px;background:#3a3a3a"></div><div style="width:35%;height:8px;background:#262626"></div></div>
+                <div style="width:30%;border-left:1px solid #222;display:flex;flex-direction:column;gap:8px;padding-left:12px;justify-content:center"><div style="width:80%;height:20px;background:#ededed"></div><div style="width:60%;height:6px;background:#3a3a3a"></div></div>
+              </div>
+              <div class="lt"><span><b>Index</b><small>Giant scrolling list, side panel</small></span><i class="dot"></i></div>
+            </button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px;flex:1;min-height:0">
+          <div class="sh"><h2>Apps &amp; order</h2><span>OK picks an app up · ▲ ▼ moves it · OK drops it</span></div>
+          <div class="apps" id="apps"></div>
+        </div>
+      </div>
+
+      <div class="pane" id="p-add">
+        <div class="sh"><h2>Add a website</h2><span>Type with your keyboard or the phone remote</span></div>
+        <label class="field">Name<input class="f" id="add-name" placeholder="e.g. ZEE5"></label>
+        <label class="field">Address<input class="f" id="add-url" placeholder="https://www.zee5.com"></label>
+        <div class="field">Section<div class="seg" id="add-sec"></div></div>
+        <div class="btns"><button class="btn pri f" id="add-save">Add to hub</button><button class="btn f" id="add-cancel">Cancel</button></div>
+      </div>
+
+      <div class="pane" id="p-phone">
+        <div class="sh"><h2>Phone remote</h2><span id="ph-status"></span></div>
+        <div class="qrbox"><img id="qr" alt="QR code for the phone remote"><div style="display:flex;flex-direction:column;gap:16px">
+          <p style="margin:0;font-size:22px;line-height:1.5">Scan with your phone camera.<br>Phone and PC must be on the same Wi-Fi.</p>
+          <span class="url" id="ph-url"></span>
+          <p style="margin:0;font-size:16px;color:#8d8a85">In Chrome on the phone: ⋮ → Add to Home screen, so it opens like an app.</p>
+        </div></div>
+      </div>
+
+      <div class="pane" id="p-power">
+        <div class="sh"><h2>Sleep timer</h2><span id="pw-left"></span></div>
+        <div class="seg" id="sleepseg"></div>
+        <div class="sh" style="margin-top:18px"><h2>Power</h2></div>
+        <div class="btns">
+          <button class="btn f" data-act="lock">Lock PC</button>
+          <button class="btn f" data-act="sleep">Sleep now</button>
+          <button class="btn f" data-act="exit">Exit hub</button>
+        </div>
+      </div>
+
+      <div class="pane" id="p-about">
+        <div class="sh"><h2>Couch Hub</h2><span>v1.0</span></div>
+        <div class="kv">
+          <span>Back to hub</span><span>Ctrl+Alt+H, or a remote's Home key</span>
+          <span>Settings</span><span>S key, Menu key, controller Start, phone ☰</span>
+          <span>Move / open</span><span>Arrows + Enter, D-pad + OK, mouse</span>
+          <span>Apps file</span><span>apps.json in the Couch Hub folder</span>
+          <span>Logos</span><span>dashboard-icons (Apache-2.0); others load from each site</span>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <div class="veil" id="confirm"><div class="dialog">
+    <h2 id="cf-title"></h2><p id="cf-text"></p>
+    <div class="btns"><button class="btn pri f" id="cf-yes"></button><button class="btn f" id="cf-no">Cancel</button></div>
+  </div></div>
+
+  <div id="flood"><div class="fl"><div class="chip" id="fl-logo"></div><b id="fl-name"></b></div></div>
+  <div id="toast"></div>
+</div>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const stage = $("#stage");
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem("ch." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("ch." + k, JSON.stringify(v)); } catch {} }
+};
+
+/* ---------- fit 1600x900 stage to screen ---------- */
+function fit() { const s = Math.min(innerWidth / 1600, innerHeight / 900); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+addEventListener("resize", fit); fit();
+
+/* ---------- icons ---------- */
+const SYS_ICONS = {
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+  sleep: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>',
+  exit: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>'
+};
+const PHONE_SVG = c => `<svg viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.2" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>`;
+
+function fillChip(el, t) {
+  el.innerHTML = ""; el.classList.toggle("sys", !!t.action);
+  if (t.action) { el.innerHTML = SYS_ICONS[t.action] || ""; return; }
+  const img = new Image(); img.alt = "";
+  const tries = [];
+  if (t.icon) tries.push("/icons/" + t.icon);
+  const dom = t.domain || (t.url ? new URL(t.url).hostname : "");
+  if (dom) tries.push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(dom)}&sz=256`);
+  const next = () => {
+    const src = tries.shift();
+    if (src) img.src = src; else { el.innerHTML = `<span class="let">${(t.name || "?")[0]}</span>`; }
+  };
+  img.onerror = next; next(); el.appendChild(img);
+}
+
+/* ---------- state ---------- */
+let cfg = null, sections = [], sec = 0, pos = 0, theme = "index";
+const secPos = {};
+let phones = 0, sleepLeft = 0, sleepAt = 0;
+const lastOpened = LS.get("last", {});
+
+function cur() { return sections[sec]?.tiles[pos]; }
+
+async function loadConfig(keep = true) {
+  const keepId = keep ? (cur()?.id || LS.get("sel")) : null;
+  cfg = await (await fetch("/api/config", { cache: "no-store" })).json();
+  theme = cfg.theme || "index";
+  document.documentElement.style.setProperty("--acc", cfg.accent || "#d4ff3a");
+  sections = cfg.rows.map(r => ({ title: r.title, tiles: r.tiles.filter(t => !t.hidden) })).filter(s => s.tiles.length);
+  sec = 0; pos = 0;
+  if (keepId) sections.forEach((s, si) => s.tiles.forEach((t, ti) => { if (t.id === keepId) { sec = si; pos = ti; } }));
+  build();
+}
+
+/* ---------- build both themes ---------- */
+function build() {
+  $("#spot").classList.toggle("on", theme === "spotlight");
+  $("#idx").classList.toggle("on", theme === "index");
+  if (theme === "spotlight") buildSpot(); else buildIdx();
+  update();
+}
+
+function buildSpot() {
+  const tr = $("#s-track"); tr.innerHTML = "";
+  sections[sec].tiles.forEach((t, i) => {
+    const d = document.createElement("div"); d.className = "tile"; d.style.background = t.color || "#2a2b31";
+    const c = document.createElement("div"); c.className = "chip"; fillChip(c, t);
+    const n = document.createElement("span"); n.textContent = t.name;
+    d.append(c, n);
+    d.onmouseenter = () => { if (pos !== i) { pos = i; update(); } };
+    d.onclick = () => { pos = i; open(); };
+    tr.appendChild(d);
+  });
+  $("#s-rlabel").textContent = sections[sec].title.toUpperCase();
+  const nx = sections[sec + 1];
+  $("#s-next").textContent = nx ? `${nx.title} ↓` : (sec > 0 ? `${sections[0].title} ↑` : "");
+}
+
+function buildIdx() {
+  const tabs = $("#i-tabs"); tabs.innerHTML = "";
+  sections.forEach((s, i) => { const sp = document.createElement("span"); sp.textContent = s.title.toUpperCase(); sp.onclick = () => go(0, i - sec); tabs.appendChild(sp); });
+  const list = $("#i-list"); list.innerHTML = "";
+  sections[sec].tiles.forEach((t, i) => {
+    const it = document.createElement("div"); it.className = "item";
+    it.innerHTML = `<span class="bar"></span><span class="nm anton"></span><span class="ok">OK → OPEN</span>`;
+    it.querySelector(".nm").textContent = t.name;
+    it.onmouseenter = () => { if (pos !== i) { pos = i; update(); } };
+    it.onclick = () => { pos = i; open(); };
+    list.appendChild(it);
+  });
+}
+
+function fmtWhen(ts) {
+  if (!ts) return "Never";
+  const d = new Date(ts), now = new Date();
+  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const day = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  if (day === 0) return `Today, ${hm}`;
+  if (day === 1) return `Yesterday, ${hm}`;
+  if (day < 7) return d.toLocaleDateString([], { weekday: "long" });
+  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+
+function update() {
+  const t = cur(); if (!t) return;
+  LS.set("sel", t.id);
+  const color = t.color || "#2a2b31";
+  if (theme === "spotlight") {
+    $$("#s-track .tile").forEach((el, i) => el.classList.toggle("sel", i === pos));
+    // keep selected tile in view: shift track left when needed
+    const x = Math.max(0, pos * 218 - 3 * 218);
+    $("#s-track").style.transform = `translateX(${-x}px)`;
+    fillChip($("#s-logo"), t);
+    $("#s-label").textContent = `${sections[sec].title.toUpperCase()} · ${pos + 1} OF ${sections[sec].tiles.length}`;
+    $("#s-label").style.color = t.action ? "#b9b6b0" : lighten(color);
+    const nm = $("#s-name"); nm.textContent = t.name;
+    nm.style.fontSize = (t.name.length > 11 ? Math.max(64, Math.floor(1000 / t.name.length)) : 112) + "px";
+    $("#s-blurb").textContent = t.blurb || "";
+    $("#s-panel").style.background = color;
+    $("#s-dot").style.background = lighten(color);
+    $("#s-open span").textContent = t.action ? "Go" : "Open";
+    if (t.action) { $("#s-mk").textContent = "SYSTEM"; $("#s-mv").textContent = t.name; }
+    else { $("#s-mk").textContent = "LAST OPENED"; $("#s-mv").textContent = fmtWhen(lastOpened[t.id]); }
+  } else {
+    $$("#i-tabs span").forEach((el, i) => el.classList.toggle("on", i === sec));
+    $$("#i-list .item").forEach((el, i) => {
+      el.classList.toggle("sel", i === pos); el.classList.toggle("near", Math.abs(i - pos) === 1);
+      const nm = el.querySelector(".nm");
+      nm.style.fontSize = i === pos ? Math.min(150, Math.floor(780 / (0.44 * t.name.length))) + "px" : "";
+    });
+    $("#i-list").style.transform = `translateY(${-Math.max(0, (pos - 2) * 70)}px)`;
+    fillChip($("#i-logo"), t);
+    const nm = $("#i-name"); nm.textContent = t.name;
+    nm.style.fontSize = Math.min(64, Math.floor(336 / (0.44 * t.name.length))) + "px";
+    $("#i-blurb").textContent = t.blurb || "";
+    $("#i-last").textContent = t.action ? "—" : fmtWhen(lastOpened[t.id]);
+    $("#i-sec").textContent = sections[sec].title;
+  }
+}
+
+function lighten(hex) {   // brand colours are dark-ish; lift them for text on black
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255;
+  const k = 0.35; r += (255 - r) * k; g += (255 - g) * k; b += (255 - b) * k;
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+
+/* ---------- navigation ---------- */
+function go(dPos, dSec) {
+  if (dSec) {
+    const ns = Math.max(0, Math.min(sections.length - 1, sec + dSec));
+    if (ns === sec) return;
+    secPos[sec] = pos; sec = ns; pos = Math.min(secPos[sec] || 0, sections[sec].tiles.length - 1);
+    if (theme === "spotlight") { const tr = $("#s-track"); tr.style.opacity = 0; setTimeout(() => { buildSpot(); update(); tr.style.opacity = 1; }, 160); return; }
+    buildIdx(); update(); return;
+  }
+  const np = Math.max(0, Math.min(sections[sec].tiles.length - 1, pos + dPos));
+  if (np !== pos) { pos = np; update(); }
+}
+
+async function api(path, body) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch { return {}; }
+}
+
+function toast(msg) { const el = $("#toast"); el.textContent = msg; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2200); }
+
+async function open() {
+  const t = cur(); if (!t) return;
+  if (t.action === "settings") return openSettings("look");
+  if (t.action === "phone") return openSettings("phone");
+  if (t.action === "sleep") return confirmBox("Sleep the PC?", "You can wake it with the keyboard or mouse.", "Sleep now", () => api("/api/action", { action: "sleep" }));
+  if (t.action === "exit") return api("/api/action", { action: "exit" });
+  lastOpened[t.id] = Date.now(); LS.set("last", lastOpened);
+  const f = $("#flood"); f.style.background = t.color || "#222"; fillChip($("#fl-logo"), t); $("#fl-name").textContent = t.name;
+  f.classList.remove("go"); void f.offsetWidth; f.classList.add("go");
+  await new Promise(r => setTimeout(r, 520));
+  const r = await api("/api/launch", { id: t.id });
+  if (r.fallback) { location.href = r.fallback; return; }
+  setTimeout(() => { f.classList.remove("go"); update(); }, t.app ? 1500 : 4000);
+}
+
+/* ---------- confirm dialog ---------- */
+let confirmCb = null;
+function confirmBox(title, text, yes, cb) {
+  $("#cf-title").textContent = title; $("#cf-text").textContent = text; $("#cf-yes").textContent = yes;
+  confirmCb = cb; $("#confirm").classList.add("on"); $("#cf-no").focus();
+}
+function closeConfirm() { $("#confirm").classList.remove("on"); confirmCb = null; }
+$("#cf-yes").onclick = () => { const cb = confirmCb; closeConfirm(); cb && cb(); };
+$("#cf-no").onclick = closeConfirm;
+
+/* ---------- settings ---------- */
+let pane = "look", moving = null, flat = [];
+const settingsOn = () => $("#settings").classList.contains("on");
+
+function openSettings(p) { $("#settings").classList.add("on"); showPane(p || "look", true); }
+function closeSettings() { if (moving) dropMove(); $("#settings").classList.remove("on"); document.activeElement?.blur(); loadConfig(); }
+function showPane(p, focusFirst) {
+  pane = p;
+  $$(".pane").forEach(el => el.classList.toggle("on", el.id === "p-" + p));
+  $$(".navb").forEach(b => b.classList.toggle("cur", b.dataset.pane === (p === "add" ? "look" : p)));
+  if (p === "look") renderLook();
+  if (p === "phone") { $("#qr").src = "/api/qr.svg"; $("#ph-url").textContent = cfg.phone_url || ""; renderStatus(); }
+  if (p === "power") renderPower();
+  if (p === "add") renderAdd();
+  if (focusFirst) (p === "add" ? $("#add-name") : $(`.navb[data-pane="${p}"]`)).focus();
+}
+$$(".navb").forEach(b => { b.onclick = () => showPane(b.dataset.pane); b.onfocus = () => showPane(b.dataset.pane); });
+
+function renderLook() {
+  $$(".look").forEach(b => { b.classList.toggle("cur", b.dataset.theme === theme); b.onclick = () => setTheme(b.dataset.theme); });
+  flat = [];
+  cfg.rows.forEach((r, ri) => { if (r.title !== "System") r.tiles.forEach((t, ti) => flat.push({ t, ri })); });
+  const box = $("#apps"); box.innerHTML = "";
+  flat.forEach((f, i) => {
+    const row = document.createElement("div"); row.className = "arow" + (f.t.hidden ? " hid" : "") + (moving === f.t.id ? " moving" : "");
+    row.innerHTML = `<button class="rb f"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8d8a85" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h.01M8 12h.01M8 18h.01M16 6h.01M16 12h.01M16 18h.01"/></svg><span class="chip"></span><span class="nm"></span><span class="cat"></span><span class="mv">MOVING</span></button><button class="tog f${f.t.hidden ? " off" : ""}" aria-label="Show on hub"><i></i></button>`;
+    fillChip(row.querySelector(".chip"), f.t);
+    row.querySelector(".nm").textContent = f.t.name;
+    row.querySelector(".cat").textContent = f.t.hidden ? "Hidden" : cfg.rows[f.ri].title;
+    row.querySelector(".rb").onclick = () => moving ? dropMove() : startMove(f.t.id);
+    row.querySelector(".tog").onclick = () => { f.t.hidden = !f.t.hidden; save(); renderLook(); focusRow(i, ".tog"); };
+    box.appendChild(row);
+  });
+  const add = document.createElement("button"); add.className = "add f"; add.textContent = "+ Add a website";
+  add.onclick = () => showPane("add", true); box.appendChild(add);
+}
+function focusRow(i, sel = ".rb") { const r = $$("#apps .arow")[i]; if (r) { r.querySelector(sel).focus(); r.scrollIntoView({ block: "nearest" }); } }
+function startMove(id) { moving = id; const i = flat.findIndex(f => f.t.id === id); renderLook(); focusRow(i); }
+function stepMove(d) {
+  const i = flat.findIndex(f => f.t.id === moving), j = i + d;
+  if (j < 0 || j >= flat.length || flat[j].ri !== flat[i].ri) return;   // stays inside its section
+  const tiles = cfg.rows[flat[i].ri].tiles, a = tiles.indexOf(flat[i].t), b = tiles.indexOf(flat[j].t);
+  [tiles[a], tiles[b]] = [tiles[b], tiles[a]];
+  renderLook(); focusRow(j);
+}
+function dropMove() { const i = flat.findIndex(f => f.t.id === moving); moving = null; save(); renderLook(); focusRow(i); }
+
+async function save(extra = {}) {
+  const rows = cfg.rows.map(r => ({ title: r.title, tiles: r.tiles.map(t => ({ ...t })) }));
+  await api("/api/config", { rows, ...extra });
+}
+async function setTheme(th) {
+  theme = th; cfg.theme = th; await api("/api/config", { theme: th });
+  $$(".look").forEach(b => b.classList.toggle("cur", b.dataset.theme === th));
+  build(); toast(th === "index" ? "Index look on" : "Spotlight look on");
+}
+
+let addSec = 0;
+const PALETTE = ["#c2410c", "#0e7490", "#7c3aed", "#be123c", "#15803d", "#1d4ed8"];
+function renderAdd() {
+  const seg = $("#add-sec"); seg.innerHTML = "";
+  cfg.rows.forEach((r, i) => { if (r.title === "System") return;
+    const b = document.createElement("button"); b.className = "btn f" + (i === addSec ? " cur" : ""); b.textContent = r.title;
+    b.onclick = () => { addSec = i; renderAdd(); seg.children[[...seg.children].indexOf(b)]?.focus(); }; seg.appendChild(b); });
+}
+$("#add-cancel").onclick = () => showPane("look", true);
+$("#add-save").onclick = async () => {
+  const name = $("#add-name").value.trim(); let url = $("#add-url").value.trim();
+  if (!name || !url) return toast("Fill in a name and address");
+  if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+  let host; try { host = new URL(url).hostname; } catch { return toast("That address doesn't look right"); }
+  const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30) + "-" + Math.random().toString(36).slice(2, 6);
+  cfg.rows[addSec].tiles.push({ id, name, url, domain: host.replace(/^www\./, ""), color: PALETTE[Math.floor(Math.random() * PALETTE.length)], blurb: host });
+  await save(); $("#add-name").value = ""; $("#add-url").value = "";
+  toast(`${name} added`); await loadConfig(); openSettings("look");
+};
+
+function renderPower() {
+  const seg = $("#sleepseg"); seg.innerHTML = "";
+  [15, 30, 60, 90, 0].forEach(m => {
+    const b = document.createElement("button"); b.className = "btn f"; b.textContent = m ? `${m} min` : "Off";
+    b.onclick = () => api("/api/action", { action: "sleep_in", min: m }).then(() => toast(m ? `Sleeping in ${m} min` : "Sleep timer off"));
+    seg.appendChild(b);
+  });
+  $$("#p-power [data-act]").forEach(b => b.onclick = () => {
+    const a = b.dataset.act;
+    if (a === "sleep") confirmBox("Sleep the PC?", "You can wake it with the keyboard or mouse.", "Sleep now", () => api("/api/action", { action: "sleep" }));
+    else api("/api/action", { action: a });
+  });
+  renderStatus();
+}
+
+/* spatial focus movement inside settings / dialogs */
+function spatial(dir) {
+  const scope = $("#confirm").classList.contains("on") ? $("#confirm") : $("#settings");
+  const els = $$(".f", scope).filter(e => e.offsetParent !== null);
+  const a = document.activeElement;
+  if (!els.includes(a)) { els[0]?.focus(); return; }
+  const r = a.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let best = null, bs = Infinity;
+  for (const e of els) {
+    if (e === a) continue;
+    const q = e.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
+    const dx = x - cx, dy = y - cy;
+    const ok = dir === "left" ? dx < -4 : dir === "right" ? dx > 4 : dir === "up" ? dy < -4 : dy > 4;
+    if (!ok) continue;
+    const main = dir === "left" || dir === "right" ? Math.abs(dx) : Math.abs(dy);
+    const side = dir === "left" || dir === "right" ? Math.abs(dy) : Math.abs(dx);
+    const s = main + side * 3;
+    if (s < bs) { bs = s; best = e; }
+  }
+  if (best) { best.focus(); best.scrollIntoView({ block: "nearest" }); }
+}
+
+/* ---------- input ---------- */
+function handle(key) {
+  if ($("#confirm").classList.contains("on")) {
+    if (key === "back") closeConfirm();
+    else if (key === "ok") document.activeElement?.click();
+    else spatial(key);
+    return;
+  }
+  if (settingsOn()) {
+    const typing = document.activeElement?.tagName === "INPUT";
+    if (key === "back") { if (pane === "add") showPane("look", true); else closeSettings(); return; }
+    if (key === "menu") { closeSettings(); return; }
+    if (moving && (key === "up" || key === "down")) { stepMove(key === "up" ? -1 : 1); return; }
+    if (key === "ok") { if (!typing) document.activeElement?.click(); else spatial("down"); return; }
+    if (typing && (key === "left" || key === "right")) return;
+    spatial(key); return;
+  }
+  if (key === "menu") return openSettings("look");
+  if (key === "ok") return open();
+  const spot = theme === "spotlight";
+  if (key === "left") go(spot ? -1 : 0, spot ? 0 : -1);
+  if (key === "right") go(spot ? 1 : 0, spot ? 0 : 1);
+  if (key === "up") go(spot ? 0 : -1, spot ? -1 : 0);
+  if (key === "down") go(spot ? 0 : 1, spot ? 1 : 0);
+}
+const KEYMAP = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Enter: "ok", " ": "ok",
+  Escape: "back", Backspace: "back", BrowserBack: "back", ContextMenu: "menu", s: "menu", S: "menu" };
+addEventListener("keydown", e => {
+  const typing = document.activeElement?.tagName === "INPUT";
+  let k = KEYMAP[e.key];
+  if (typing && (e.key === " " || e.key === "s" || e.key === "S" || e.key === "Backspace")) return;
+  if (!k) return;
+  e.preventDefault(); document.body.classList.add("nocursor"); handle(k);
+});
+addEventListener("mousemove", () => document.body.classList.remove("nocursor"));
+addEventListener("wheel", e => { if (!settingsOn() && theme === "index") handle(e.deltaY > 0 ? "down" : "up"); }, { passive: true });
+
+/* game controller */
+const padPrev = {}; let padRepeat = 0;
+function pollPad() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  for (const p of pads) {
+    const b = i => p.buttons[i]?.pressed;
+    const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+    const now = { up: b(12) || ay < -0.6, down: b(13) || ay > 0.6, left: b(14) || ax < -0.6, right: b(15) || ax > 0.6, ok: b(0), back: b(1), menu: b(9) };
+    const prev = padPrev[p.index] || {};
+    for (const k in now) {
+      if (now[k] && !prev[k]) { handle(k); padRepeat = performance.now() + 380; }
+      else if (now[k] && ["up", "down", "left", "right"].includes(k) && performance.now() > padRepeat) { handle(k); padRepeat = performance.now() + 110; }
+    }
+    padPrev[p.index] = now;
+  }
+  requestAnimationFrame(pollPad);
+}
+requestAnimationFrame(pollPad);
+
+/* ---------- clock, status, live link to the server ---------- */
+function tick() {
+  const d = new Date();
+  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  $("#s-clock").textContent = hm; $("#i-clock").textContent = hm;
+  $("#s-date").textContent = d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+  $("#i-date").textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  renderStatus();
+}
+function sleepText() {
+  const left = sleepAt ? Math.max(0, Math.round((sleepAt - Date.now()) / 1000)) : 0;
+  return left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "Off";
+}
+function renderStatus() {
+  const on = phones > 0;
+  $("#s-phone").innerHTML = PHONE_SVG(on ? "#7ee2a8" : "#77746f") + (on ? "Phone connected" : "No phone");
+  $("#i-phone").innerHTML = PHONE_SVG(on ? "var(--acc)" : "#555") + (on ? "Phone remote connected" : "Phone remote: open Settings to pair");
+  $("#i-sleep").textContent = sleepText();
+  $("#ph-status").textContent = on ? `${phones} phone${phones > 1 ? "s" : ""} connected` : "No phone connected yet";
+  $("#pw-left").textContent = sleepAt ? `PC sleeps in ${sleepText().replace(" left", "")}` : "Timer off";
+}
+setInterval(tick, 1000);
+
+function connectHub() {
+  const ws = new WebSocket(`ws://${location.host}/hubws`);
+  ws.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.t === "status") { phones = d.phones; sleepAt = d.sleep_left ? Date.now() + d.sleep_left * 1000 : 0; renderStatus(); }
+    if (d.t === "menu") settingsOn() ? closeSettings() : openSettings("look");
+    if (d.t === "config" && !settingsOn()) loadConfig();
+  };
+  ws.onclose = () => setTimeout(connectHub, 2000);
+}
+
+addEventListener("focus", () => { if (!settingsOn()) document.activeElement?.blur(); });
+loadConfig().then(() => { tick(); connectHub(); });
+</script>
+</body>
+</html>

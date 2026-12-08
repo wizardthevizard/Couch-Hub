@@ -1,0 +1,145 @@
+{
+  "browser": "edge",
+  "theme": "index",
+  "accent": "#d4ff3a",
+  "rows": [
+    {
+      "title": "Watch",
+      "tiles": [
+        {
+          "id": "youtube",
+          "name": "YouTube",
+          "url": "https://www.youtube.com/tv",
+          "tv": true,
+          "color": "#d6002b",
+          "icon": "youtube.svg",
+          "domain": "youtube.com",
+          "blurb": "TV mode, so the remote's arrows and OK drive everything."
+        },
+        {
+          "id": "netflix",
+          "name": "Netflix",
+          "url": "https://www.netflix.com/browse",
+          "color": "#c8070f",
+          "icon": "netflix.svg",
+          "domain": "netflix.com",
+          "blurb": "Series, films and your Continue Watching row."
+        },
+        {
+          "id": "prime",
+          "name": "Prime Video",
+          "url": "https://www.primevideo.com",
+          "color": "#1172c9",
+          "icon": "prime-video.svg",
+          "domain": "primevideo.com",
+          "blurb": "Films, series and live cricket."
+        },
+        {
+          "id": "hotstar",
+          "name": "JioHotstar",
+          "url": "https://www.jiohotstar.com",
+          "color": "#2a3ad1",
+          "icon": "jiohotstar.png",
+          "domain": "jiohotstar.com",
+          "blurb": "Live sport, Disney and HBO originals."
+        },
+        {
+          "id": "sonyliv",
+          "name": "Sony LIV",
+          "url": "https://www.sonyliv.com",
+          "color": "#6a1fc2",
+          "domain": "sonyliv.com",
+          "blurb": "Shows, live sport and originals."
+        },
+        {
+          "id": "crunchyroll",
+          "name": "Crunchyroll",
+          "url": "https://www.crunchyroll.com",
+          "color": "#d8600e",
+          "icon": "crunchyroll.svg",
+          "domain": "crunchyroll.com",
+          "blurb": "Anime, subbed and dubbed."
+        },
+        {
+          "id": "twitch",
+          "name": "Twitch",
+          "url": "https://www.twitch.tv",
+          "color": "#7135d8",
+          "icon": "twitch.svg",
+          "domain": "twitch.tv",
+          "blurb": "Live streams from the channels you follow."
+        }
+      ]
+    },
+    {
+      "title": "Listen",
+      "tiles": [
+        {
+          "id": "spotify",
+          "name": "Spotify",
+          "url": "https://open.spotify.com",
+          "color": "#1a9e4b",
+          "icon": "spotify.svg",
+          "domain": "spotify.com",
+          "blurb": "Your playlists, on the big speakers."
+        },
+        {
+          "id": "ytmusic",
+          "name": "YouTube Music",
+          "url": "https://music.youtube.com",
+          "color": "#c4302b",
+          "icon": "youtube-music.svg",
+          "domain": "music.youtube.com",
+          "blurb": "Songs, albums and mixes."
+        }
+      ]
+    },
+    {
+      "title": "Play",
+      "tiles": [
+        {
+          "id": "steam",
+          "name": "Steam",
+          "app": "steam://open/bigpicture",
+          "color": "#1b2838",
+          "icon": "steam.svg",
+          "domain": "steampowered.com",
+          "blurb": "Opens Steam Big Picture for controller gaming."
+        }
+      ]
+    },
+    {
+      "title": "System",
+      "tiles": [
+        {
+          "id": "settings",
+          "name": "Settings",
+          "action": "settings",
+          "color": "#2a2b31",
+          "blurb": "Switch the look, reorder and hide apps, pair your phone."
+        },
+        {
+          "id": "phone",
+          "name": "Phone remote",
+          "action": "phone",
+          "color": "#2a2b31",
+          "blurb": "Scan the code to use your phone as a remote."
+        },
+        {
+          "id": "sleep",
+          "name": "Sleep PC",
+          "action": "sleep",
+          "color": "#2a2b31",
+          "blurb": "Put the PC to sleep now."
+        },
+        {
+          "id": "exit",
+          "name": "Exit hub",
+          "action": "exit",
+          "color": "#2a2b31",
+          "blurb": "Close the launcher. Press Home to bring it back."
+        }
+      ]
+    }
+  ]
+}

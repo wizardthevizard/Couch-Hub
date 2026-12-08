@@ -1,0 +1,701 @@
+"""
+Couch Hub - a fullscreen "TV mode" launcher for your PC, like Steam Big Picture,
+for YouTube, Netflix, Prime, Hotstar, Spotify, Steam and anything you add.
+
+Control it with:
+  * keyboard (arrows + Enter) or mouse
+  * an air-mouse / USB remote (D-pad = arrows, OK = Enter)
+  * an Xbox/PlayStation controller
+  * your phone's browser (scan the QR code)
+
+Run:  python couch_hub.py        (or double-click start.bat)
+
+Press  Ctrl+Alt+H  (or a remote's "Home" button) from anywhere to come back to the hub.
+
+Edit apps.json to add/remove tiles.
+"""
+import argparse
+import asyncio
+import json
+import os
+import platform
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+import aiohttp
+from aiohttp import web, WSMsgType
+
+HERE = Path(__file__).resolve().parent
+TOKEN_FILE = HERE / "remote_token.txt"
+IS_WIN = platform.system() == "Windows"
+
+DEFAULT_TV_UA = ("Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 "
+                 "(KHTML, like Gecko) 85.0.4183.93/6.5 TV Safari/537.36")
+
+
+# ============================================================ keyboard / mouse
+class DryInput:
+    def move(self, dx, dy): print(f"  [input] move {dx:+d},{dy:+d}")
+    def click(self, b, n=1): print(f"  [input] click {b} x{n}")
+    def scroll(self, dx, dy): print(f"  [input] scroll {dx:+d},{dy:+d}")
+    def press(self, names): print("  [input] keys", "+".join(names))
+    def type(self, s): print("  [input] type", repr(s))
+
+
+class RealInput:
+    def __init__(self):
+        from pynput.mouse import Controller as Mouse, Button
+        from pynput.keyboard import Controller as Keyboard, Key
+        self.m, self.k, self.Button = Mouse(), Keyboard(), Button
+        K = Key
+        self.named = {
+            "space": K.space, "enter": K.enter, "esc": K.esc, "backspace": K.backspace,
+            "tab": K.tab, "left": K.left, "right": K.right, "up": K.up, "down": K.down,
+            "ctrl": K.ctrl, "shift": K.shift, "alt": K.alt, "win": K.cmd,
+            "home": K.home, "end": K.end, "pageup": K.page_up, "pagedown": K.page_down,
+            "f4": K.f4, "f5": K.f5, "f11": K.f11,
+            "playpause": K.media_play_pause, "next": K.media_next, "prev": K.media_previous,
+            "volup": K.media_volume_up, "voldown": K.media_volume_down, "mute": K.media_volume_mute,
+        }
+
+    def _key(self, name):
+        if name in self.named:
+            return self.named[name]
+        if len(name) == 1 and name.isprintable():
+            return name
+        raise ValueError(f"unknown key {name!r}")
+
+    def move(self, dx, dy): self.m.move(dx, dy)
+
+    def click(self, b, n=1):
+        self.m.click({"left": self.Button.left, "right": self.Button.right,
+                      "middle": self.Button.middle}[b], n)
+
+    def scroll(self, dx, dy): self.m.scroll(dx, dy)
+
+    def press(self, names):
+        keys = [self._key(n) for n in names]
+        for k in keys:
+            self.k.press(k)
+        for k in reversed(keys):
+            self.k.release(k)
+
+    def type(self, s): self.k.type(s)
+
+
+# ============================================================ Windows helpers
+def force_foreground(title_part):
+    """Bring the window whose title contains title_part to the front (Windows)."""
+    if not IS_WIN:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(hwnd, _):
+        if user32.IsWindowVisible(hwnd):
+            n = user32.GetWindowTextLengthW(hwnd)
+            if n:
+                buf = ctypes.create_unicode_buffer(n + 1)
+                user32.GetWindowTextW(hwnd, buf, n + 1)
+                if title_part in buf.value:
+                    found.append(hwnd)
+                    return False
+        return True
+
+    user32.EnumWindows(cb, 0)
+    if not found:
+        return False
+    h = found[0]
+    if user32.IsIconic(h):
+        user32.ShowWindow(h, 9)  # SW_RESTORE
+    fg = user32.GetForegroundWindow()
+    fg_thread = user32.GetWindowThreadProcessId(fg, None)
+    me = kernel32.GetCurrentThreadId()
+    user32.AttachThreadInput(fg_thread, me, True)
+    user32.BringWindowToTop(h)
+    user32.SetForegroundWindow(h)
+    user32.AttachThreadInput(fg_thread, me, False)
+    return True
+
+
+def start_home_hotkey(loop, on_home):
+    """Ctrl+Alt+H or the 'Browser Home' key (sent by many remotes) -> back to hub."""
+    if not IS_WIN:
+        return
+    try:
+        import ctypes
+        from pynput import keyboard
+    except Exception as e:
+        print("  (home hotkey disabled:", e, ")")
+        return
+    gaks = ctypes.windll.user32.GetAsyncKeyState
+    VK_BROWSER_HOME, VK_H, VK_CTRL, VK_ALT = 0xAC, 0x48, 0x11, 0x12
+    holder = {}
+
+    def filt(msg, data):
+        vk = data.vkCode
+        down = msg in (0x0100, 0x0104)
+        if vk == VK_BROWSER_HOME:
+            if down:
+                asyncio.run_coroutine_threadsafe(on_home(), loop)
+            holder["l"].suppress_event()          # don't let the browser also handle it
+        elif down and vk == VK_H and gaks(VK_CTRL) & 0x8000 and gaks(VK_ALT) & 0x8000:
+            asyncio.run_coroutine_threadsafe(on_home(), loop)
+            holder["l"].suppress_event()
+        return True
+
+    holder["l"] = keyboard.Listener(win32_event_filter=filt)
+    holder["l"].start()
+
+
+# ============================================================ browser control (CDP)
+def find_browser(pref):
+    if pref and os.path.isfile(pref):
+        return pref
+    rel = {"edge": r"Microsoft\Edge\Application\msedge.exe",
+           "chrome": r"Google\Chrome\Application\chrome.exe"}
+    order = [pref] + [b for b in rel if b != pref] if pref in rel else list(rel)
+    bases = [os.environ.get(k) for k in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA")]
+    for b in order:
+        for base in bases:
+            if base and os.path.isfile(os.path.join(base, rel[b])):
+                return os.path.join(base, rel[b])
+    for name in ("msedge", "microsoft-edge", "google-chrome", "chromium", "chromium-browser", "chrome"):
+        p = shutil.which(name)
+        if p:
+            return p
+    return None
+
+
+class BrowserCtl:
+    """Runs one fullscreen browser window and steers it over the DevTools protocol."""
+
+    def __init__(self, exe, cdp_port, hub_url, profile_dir, extra_args):
+        self.exe, self.cdp_port, self.hub_url = exe, cdp_port, hub_url
+        self.profile, self.extra = profile_dir, extra_args
+        self.tv_ua = DEFAULT_TV_UA
+        self.session = None
+        self.ws = None
+        self.reader = None
+        self.target_id = None
+        self.msg_id = 0
+        self.pending = {}
+        self.tv = False          # YouTube-TV user agent currently applied
+        self.mode = "hub"        # hub | web | tv | app
+        self.lock = asyncio.Lock()
+
+    async def _http(self, path):
+        async with self.session.get(f"http://127.0.0.1:{self.cdp_port}{path}",
+                                    timeout=aiohttp.ClientTimeout(total=2)) as r:
+            return await r.json(content_type=None)
+
+    async def alive(self):
+        try:
+            await self._http("/json/version")
+            return True
+        except Exception:
+            return False
+
+    async def launch(self):
+        if not self.exe:
+            raise RuntimeError("Edge/Chrome not found - set \"browser\" in apps.json to its .exe path")
+        args = [self.exe,
+                f"--remote-debugging-port={self.cdp_port}",
+                f"--user-data-dir={self.profile}",
+                "--no-first-run", "--no-default-browser-check",
+                "--start-fullscreen",
+                "--autoplay-policy=no-user-gesture-required",
+                f"--app={self.hub_url}", *self.extra]
+        kw = {"creationflags": 0x00000008} if IS_WIN else {"start_new_session": True}  # detached
+        subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+        for _ in range(75):
+            await asyncio.sleep(0.2)
+            if await self.alive():
+                break
+        else:
+            raise RuntimeError("browser did not start")
+        self.tv, self.mode = False, "hub"
+
+    async def connect(self):
+        if self.ws is not None and not self.ws.closed:
+            return
+        if not await self.alive():
+            await self.launch()
+        pages = []
+        for _ in range(25):
+            pages = [t for t in await self._http("/json/list")
+                     if t.get("type") == "page"
+                     and not t.get("url", "").startswith(("devtools://", "chrome-extension://"))]
+            if pages:
+                break
+            await asyncio.sleep(0.2)
+        if not pages:
+            raise RuntimeError("no browser page to control")
+        pages.sort(key=lambda t: 0 if t["url"].startswith(self.hub_url) else 1)
+        self.target_id = pages[0]["id"]
+        self.ws = await self.session.ws_connect(pages[0]["webSocketDebuggerUrl"], max_msg_size=0)
+        self.reader = asyncio.create_task(self._read(self.ws))
+        if self.tv:  # overrides die with the old connection; re-apply
+            await self.call("Emulation.setUserAgentOverride", {"userAgent": self.tv_ua})
+
+    async def _read(self, ws):
+        try:
+            async for m in ws:
+                if m.type == WSMsgType.TEXT:
+                    d = json.loads(m.data)
+                    f = self.pending.pop(d.get("id"), None)
+                    if f and not f.done():
+                        if "error" in d:
+                            f.set_exception(RuntimeError(d["error"].get("message")))
+                        else:
+                            f.set_result(d.get("result", {}))
+        finally:
+            for f in self.pending.values():
+                if not f.done():
+                    f.set_exception(ConnectionError("browser connection closed"))
+            self.pending.clear()
+
+    async def call(self, method, params=None, _retry=True):
+        await self.connect()
+        self.msg_id += 1
+        i = self.msg_id
+        fut = asyncio.get_running_loop().create_future()
+        self.pending[i] = fut
+        try:
+            await self.ws.send_json({"id": i, "method": method, "params": params or {}})
+            return await asyncio.wait_for(fut, 8)
+        except (ConnectionError, aiohttp.ClientError):
+            self.pending.pop(i, None)
+            if _retry:
+                self.ws = None
+                return await self.call(method, params, False)
+            raise
+
+    async def _drop_session(self):
+        """Closing our DevTools session removes the user-agent override."""
+        if self.ws is not None and not self.ws.closed:
+            await self.ws.close()
+        self.ws = None
+
+    async def open_url(self, url, tv=False):
+        async with self.lock:
+            if self.tv and not tv:
+                self.tv = False
+                await self._drop_session()
+            if tv and not self.tv:
+                await self.call("Emulation.setUserAgentOverride", {"userAgent": self.tv_ua})
+                self.tv = True
+            await self.call("Page.navigate", {"url": url})
+            self.mode = "tv" if tv else "web"
+
+    async def current_url(self):
+        try:
+            h = await self.call("Page.getNavigationHistory")
+            return h["entries"][h["currentIndex"]]["url"]
+        except Exception:
+            return ""
+
+    async def home(self):
+        async with self.lock:
+            was_app = self.mode == "app"
+            if self.tv:
+                self.tv = False
+                await self._drop_session()
+            if await self.alive():
+                await self.call("Page.navigate", {"url": self.hub_url})
+            else:
+                await self.connect()          # relaunches straight into the hub
+            self.mode = "hub"
+            await self._raise(was_app)
+
+    async def _raise(self, hard):
+        try:
+            wid = (await self.call("Browser.getWindowForTarget", {"targetId": self.target_id}))["windowId"]
+            states = ("minimized", "normal", "fullscreen") if hard else ("fullscreen",)
+            for st in states:
+                try:
+                    await self.call("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": st}})
+                    await asyncio.sleep(0.05)
+                except Exception:
+                    pass
+            await self.call("Page.bringToFront")
+        except Exception as e:
+            print("  (couldn't raise window:", e, ")")
+        if IS_WIN:
+            for _ in range(10):  # wait until the hub page has set its title
+                await asyncio.sleep(0.2)
+                if await asyncio.to_thread(force_foreground, "Couch Hub"):
+                    break
+
+    async def close(self):
+        try:
+            await self.call("Browser.close")
+        except Exception:
+            pass
+        self.ws, self.tv, self.mode = None, False, "hub"
+
+
+# ============================================================ misc helpers
+def lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def load_token(new=False):
+    if TOKEN_FILE.exists() and not new:
+        t = TOKEN_FILE.read_text().strip()
+        if t:
+            return t
+    t = secrets.token_urlsafe(8)
+    TOKEN_FILE.write_text(t)
+    return t
+
+
+def clamp(v, lo, hi):
+    return max(lo, min(hi, int(v)))
+
+
+def open_native(target, args=None):
+    if args:
+        subprocess.Popen([target, *args])
+    elif IS_WIN:
+        os.startfile(target)
+    elif platform.system() == "Darwin":
+        subprocess.Popen(["open", target])
+    else:
+        subprocess.Popen(["xdg-open", target])
+
+
+def sleep_pc(dry):
+    if dry:
+        print("  [power] SLEEP")
+        return
+    s = platform.system()
+    if s == "Windows":
+        subprocess.Popen(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
+    elif s == "Darwin":
+        subprocess.Popen(["pmset", "sleepnow"])
+    else:
+        subprocess.Popen(["systemctl", "suspend"])
+
+
+def lock_pc(inp, dry):
+    if dry:
+        print("  [power] LOCK")
+    elif IS_WIN:
+        import ctypes
+        ctypes.windll.user32.LockWorkStation()
+    else:
+        inp.press(["win", "l"])
+
+
+# ============================================================ web app
+def make_app(cfg_path, token, phone_url, inp, ctl, dry):
+    state = {"sleep_task": None, "sleep_end": None, "phones": 0}
+    hub_sockets = set()
+
+    def load_cfg():
+        return json.loads(Path(cfg_path).read_text(encoding="utf-8"))
+
+    def save_cfg(cfg):
+        tmp = Path(cfg_path).with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, cfg_path)
+
+    def tiles():
+        return {t["id"]: t for row in load_cfg().get("rows", []) for t in row.get("tiles", [])}
+
+    def is_local(req):
+        return req.remote in ("127.0.0.1", "::1")
+
+    def allowed(req):
+        return is_local(req) or req.query.get("t") == token
+
+    def status():
+        end = state["sleep_end"]
+        left = max(0, int(end - asyncio.get_running_loop().time())) if end else 0
+        return {"t": "status", "phones": state["phones"], "sleep_left": left}
+
+    async def broadcast(msg):
+        for ws in list(hub_sockets):
+            try:
+                await ws.send_json(msg)
+            except Exception:
+                hub_sockets.discard(ws)
+
+    async def set_sleep(mins):
+        t = state["sleep_task"]
+        if t and not t.done():
+            t.cancel()
+        state["sleep_task"], state["sleep_end"] = None, None
+        if mins:
+            async def later(m=mins):
+                await asyncio.sleep(m * 60)
+                state["sleep_end"] = None
+                sleep_pc(dry)
+            state["sleep_end"] = asyncio.get_running_loop().time() + mins * 60
+            state["sleep_task"] = asyncio.create_task(later())
+        print(f"  sleep timer: {mins} min" if mins else "  sleep timer off")
+        await broadcast(status())
+
+    async def launch(tile_id):
+        t = tiles().get(tile_id)
+        if not t:
+            return {"ok": False, "error": "unknown tile"}
+        if t.get("url"):
+            try:
+                await ctl.open_url(t["url"], tv=bool(t.get("tv")))
+            except Exception as e:
+                print("  (browser control failed:", e, ")")
+                return {"ok": False, "fallback": t["url"]}
+        elif t.get("app"):
+            open_native(t["app"], t.get("args"))
+            ctl.mode = "app"
+        return {"ok": True}
+
+    async def action(name, d=None):
+        d = d or {}
+        if name == "home":
+            await ctl.home()
+        elif name == "menu":                      # phone's Menu button -> hub settings
+            if ctl.mode != "hub":
+                state["pending_menu"] = True       # hub page reloads; deliver when it reconnects
+                await ctl.home()
+            else:
+                await broadcast({"t": "menu"})
+        elif name == "exit":
+            await ctl.close()
+        elif name == "sleep":
+            await set_sleep(0)
+            sleep_pc(dry)
+        elif name == "sleep_in":
+            await set_sleep(clamp(d.get("min", 0), 0, 600))
+        elif name == "lock":
+            lock_pc(inp, dry)
+        elif name == "back":
+            if ctl.mode in ("tv", "app"):
+                inp.press(["esc"])
+            elif not (await ctl.current_url()).startswith(ctl.hub_url):
+                inp.press(["alt", "left"])
+
+    # ---- pages
+    async def hub_page(req):
+        if not is_local(req):
+            raise web.HTTPForbidden(text="The hub only opens on the PC itself.")
+        return web.FileResponse(HERE / "hub.html", headers={"Cache-Control": "no-store"})
+
+    async def remote_page(req):
+        if not allowed(req):
+            raise web.HTTPForbidden(text="Wrong or missing token. Scan the QR code again.")
+        return web.FileResponse(HERE / "remote.html", headers={"Cache-Control": "no-store"})
+
+    async def root(req):
+        raise web.HTTPFound("/hub" if is_local(req) else f"/remote?t={req.query.get('t', '')}")
+
+    # ---- api (state-changing calls are JSON-only, so other websites can't trigger them)
+    async def api_config(req):
+        if not allowed(req):
+            raise web.HTTPForbidden()
+        cfg = load_cfg()
+        out = {"theme": cfg.get("theme", "index"), "accent": cfg.get("accent", "#d4ff3a"),
+               "rows": cfg.get("rows", [])}
+        if is_local(req):
+            out["phone_url"] = phone_url
+        return web.json_response(out)
+
+    async def api_save(req):
+        if not is_local(req) or req.content_type != "application/json":
+            raise web.HTTPForbidden()
+        d = await req.json()
+        cfg = load_cfg()
+        if d.get("theme") in ("index", "spotlight"):
+            cfg["theme"] = d["theme"]
+        if isinstance(d.get("rows"), list):
+            old = tiles()
+            rows = []
+            for r in d["rows"]:
+                ts = []
+                for t in r.get("tiles", []):
+                    base = old.get(t.get("id"), {})
+                    if base:
+                        new = dict(base)
+                        new["hidden"] = bool(t.get("hidden"))
+                        if not new["hidden"]:
+                            new.pop("hidden")
+                    elif t.get("url", "").startswith(("http://", "https://")) and t.get("name"):
+                        new = {"id": str(t["id"])[:40], "name": str(t["name"])[:40], "url": t["url"],
+                               "color": t.get("color", "#2a2b31"), "domain": t.get("domain", ""),
+                               "blurb": str(t.get("blurb", ""))[:120]}
+                    else:
+                        continue
+                    ts.append(new)
+                rows.append({"title": str(r.get("title", ""))[:30], "tiles": ts})
+            cfg["rows"] = rows
+        save_cfg(cfg)
+        await broadcast({"t": "config"})
+        return web.json_response({"ok": True})
+
+    async def api_post(req):
+        if not is_local(req) or req.content_type != "application/json":
+            raise web.HTTPForbidden()
+        d = await req.json()
+        if req.path == "/api/launch":
+            return web.json_response(await launch(d.get("id")))
+        await action(d.get("action"), d)
+        return web.json_response({"ok": True})
+
+    async def api_qr(req):
+        if not is_local(req):
+            raise web.HTTPForbidden()
+        import qrcode
+        import qrcode.image.svg
+        img = qrcode.make(phone_url, image_factory=qrcode.image.svg.SvgPathImage, border=2)
+        return web.Response(body=img.to_string(), content_type="image/svg+xml")
+
+    # ---- hub websocket (server -> launcher: phone status, sleep timer, menu)
+    async def hub_ws(req):
+        if not is_local(req):
+            raise web.HTTPForbidden()
+        ws = web.WebSocketResponse(heartbeat=20)
+        await ws.prepare(req)
+        hub_sockets.add(ws)
+        await ws.send_json(status())
+        if state.pop("pending_menu", False):
+            await ws.send_json({"t": "menu"})
+        async for _ in ws:
+            pass
+        hub_sockets.discard(ws)
+        return ws
+
+    # ---- phone websocket
+    async def ws_handler(req):
+        if not allowed(req):
+            raise web.HTTPForbidden()
+        ws = web.WebSocketResponse(heartbeat=20)
+        await ws.prepare(req)
+        state["phones"] += 1
+        print(f"  phone connected ({req.remote})")
+        await broadcast(status())
+        await ws.send_json({"t": "sleep_set", "left": status()["sleep_left"]})
+        try:
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    d = json.loads(msg.data)
+                    t = d.get("t")
+                    if t == "move":
+                        inp.move(clamp(d["dx"], -500, 500), clamp(d["dy"], -500, 500))
+                    elif t == "click":
+                        inp.click(d.get("b", "left"), clamp(d.get("n", 1), 1, 3))
+                    elif t == "scroll":
+                        inp.scroll(clamp(d.get("dx", 0), -50, 50), clamp(d.get("dy", 0), -50, 50))
+                    elif t == "keys":
+                        inp.press([str(k) for k in d["keys"]][:4])
+                    elif t == "type":
+                        inp.type(str(d["s"])[:500])
+                    elif t == "launch":
+                        await launch(str(d.get("id")))
+                    elif t == "action" and d.get("a") in ("home", "back", "menu", "exit", "sleep", "lock"):
+                        await action(d["a"])
+                    elif t == "sleep_in":
+                        await set_sleep(clamp(d.get("min", 0), 0, 600))
+                        await ws.send_json({"t": "sleep_set", "left": status()["sleep_left"]})
+                except Exception as e:
+                    print("  bad message:", msg.data[:100], e)
+        finally:
+            state["phones"] -= 1
+            print("  phone disconnected")
+            await broadcast(status())
+        return ws
+
+    app = web.Application()
+    app.router.add_get("/", root)
+    app.router.add_get("/hub", hub_page)
+    app.router.add_get("/remote", remote_page)
+    app.router.add_get("/api/config", api_config)
+    app.router.add_post("/api/config", api_save)
+    app.router.add_post("/api/launch", api_post)
+    app.router.add_post("/api/action", api_post)
+    app.router.add_get("/api/qr.svg", api_qr)
+    app.router.add_get("/hubws", hub_ws)
+    app.router.add_get("/ws", ws_handler)
+    app.router.add_static("/icons", HERE / "icons")
+    return app
+
+
+# ============================================================ main
+async def amain(args):
+    cfg_path = Path(args.config).resolve()
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    token = load_token(args.new_token)
+    phone_url = f"http://{lan_ip()}:{args.port}/remote?t={token}"
+    hub_url = f"http://127.0.0.1:{args.port}/hub"
+
+    if IS_WIN:
+        profile = Path(os.environ.get("LOCALAPPDATA", HERE)) / "CouchHub" / "browser-profile"
+    else:
+        profile = Path.home() / ".couchhub" / "browser-profile"
+    extra = os.environ.get("COUCH_BROWSER_ARGS", "").split()
+    ctl = BrowserCtl(find_browser(args.browser or cfg.get("browser", "edge")),
+                     args.cdp_port, hub_url, str(profile), extra)
+    ctl.tv_ua = cfg.get("tv_user_agent") or DEFAULT_TV_UA
+    ctl.session = aiohttp.ClientSession()
+
+    inp = DryInput() if args.dry_run else RealInput()
+    runner = web.AppRunner(make_app(cfg_path, token, phone_url, inp, ctl, args.dry_run))
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", args.port).start()
+
+    print("\n  Couch Hub is running")
+    print(f"  Browser : {ctl.exe or 'NOT FOUND'}")
+    print(f"  Phone   : {phone_url}")
+    print("  Home    : Ctrl+Alt+H  (or a remote's Home key)")
+    try:
+        import qrcode
+        q = qrcode.QRCode(border=1)
+        q.add_data(phone_url)
+        q.print_ascii(invert=True)
+    except Exception:
+        pass
+    print("  Close this window to stop.\n")
+
+    start_home_hotkey(asyncio.get_running_loop(), ctl.home)
+    if not args.no_browser:
+        try:
+            await ctl.connect()
+        except Exception as e:
+            print(f"  Couldn't open the browser ({e}). Open {hub_url} yourself.")
+    await asyncio.Event().wait()
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Couch Hub")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--cdp-port", type=int, default=9333)
+    ap.add_argument("--config", default=str(HERE / "apps.json"))
+    ap.add_argument("--browser", help="edge, chrome, or a path to the browser .exe")
+    ap.add_argument("--no-browser", action="store_true", help="phone remote only, don't open the hub")
+    ap.add_argument("--dry-run", action="store_true", help="print inputs instead of pressing keys")
+    ap.add_argument("--new-token", action="store_true", help="make a new phone link")
+    try:
+        asyncio.run(amain(ap.parse_args()))
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

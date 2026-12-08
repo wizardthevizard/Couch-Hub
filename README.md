@@ -1,0 +1,63 @@
+# Couch Hub
+
+A fullscreen "TV mode" launcher for a Windows PC, in the spirit of Steam Big Picture.
+YouTube, Netflix, Prime Video, JioHotstar, Spotify, Steam and anything else you add,
+controlled from the bed with:
+
+- **Keyboard & mouse**: arrows to move, Enter to open
+- **An air-mouse remote** (2.4 GHz with a USB receiver, e.g. G20S Pro): D-pad = arrows, OK = Enter
+- **An Xbox / PlayStation controller**: D-pad or stick, A to open, B for back, Start for settings
+- **Your phone**: a web remote with D-pad, volume, media keys, touchpad, typing and an app list
+
+Two looks, switchable in Settings:
+
+| Index | Spotlight |
+|---|---|
+| Giant scrolling list with a side panel | Big feature area with a row of brand-coloured tiles |
+
+## Setup
+
+1. Install Python 3.10+ from python.org and tick **Add Python to PATH**.
+2. Download or clone this folder, then double-click **start.bat**.
+   The first run installs the packages and opens the hub full screen in Microsoft Edge.
+3. If Windows Firewall asks, allow **Private networks**, and make sure your Wi-Fi is set to Private.
+4. Sign in to Netflix, Prime and the rest once inside the hub.
+   It uses its own Edge profile, so the logins stay separate from your normal browser.
+5. For the phone remote, open **Settings → Phone remote** and scan the QR code.
+   In Chrome on the phone, use ⋮ → **Add to Home screen**.
+
+Edge is the default browser because it streams Netflix and Prime at higher quality on Windows than Chrome does.
+Set `"browser": "chrome"` in `apps.json` to use Chrome instead.
+
+## Controls
+
+| Action | Keyboard | Remote / controller | Phone |
+|---|---|---|---|
+| Move | Arrows | D-pad | D-pad |
+| Open | Enter | OK / A | OK |
+| Back | Esc | Back / B | Back |
+| Settings | S or the Menu key | Start | ☰ |
+| Back to the hub from any app | **Ctrl+Alt+H** | Home button (if it sends the browser-Home key) | ⌂ |
+
+## Settings
+
+- **Look & apps**: switch between Index and Spotlight; reorder apps (OK picks one up, ▲ ▼ move it, OK drops it); hide apps; add any website.
+- **Phone remote**: QR code and link.
+- **Sleep & power**: sleep timer, sleep now, lock, exit the hub.
+
+Everything is saved to `apps.json`, which you can also edit by hand.
+
+## Notes
+
+- YouTube opens in its TV interface, so a remote's arrows and OK work everywhere in it.
+  If YouTube ever stops showing the TV interface, change `tv_user_agent` in `apps.json`, or remove `"tv": true` from the YouTube tile.
+- Netflix and Prime aren't built for arrow keys, so use the phone touchpad or an air mouse's pointer to pick titles.
+- To start the hub with Windows, put a shortcut to `start.bat` in the Startup folder (Win+R → `shell:startup`).
+- The phone link contains a secret key. Run `start.bat --new-token` to make a new one.
+  Use it on your home Wi-Fi only.
+
+## Credits
+
+The app logos in `icons/` come from [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0).
+They are trademarks of their owners.
+Apps without a bundled icon show the icon from their own website.
