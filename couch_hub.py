@@ -867,7 +867,12 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
             raise web.HTTPForbidden()
         d = await req.json()
         vid = str(d.get("play", ""))
+        if isinstance(d.get("ua"), int) and 0 <= d["ua"] < len(TV_USER_AGENTS):   # try one TV identity
+            ctl.tv_ua = TV_USER_AGENTS[d["ua"]]
+            if ctl.tv:
+                await ctl.call("Emulation.setUserAgentOverride", {"userAgent": ctl.tv_ua})
         if vid and vid.replace("-", "").replace("_", "").isalnum() and len(vid) <= 15:
+            await ctl.open_url("about:blank", tv=False)
             await ctl.open_url(f"https://www.youtube.com/tv#/watch?v={vid}", tv=True)
             return web.json_response({"ok": True})
         return web.json_response(await ctl.diag())
