@@ -4,6 +4,7 @@ If Couch Hub is already running, bring the hub up. Otherwise start it with no co
   launch.pyw               open the hub
   launch.pyw --background  just make sure it's running (used by "Start with Windows")
 """
+import os
 import socket
 import subprocess
 import sys
@@ -36,5 +37,6 @@ else:
     exe = str(pyw if pyw.exists() else sys.executable)
     args = [exe, str(HERE / "couch_hub.py")] + (["--no-browser"] if background else [])
     flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0  # detached, own process group
-    subprocess.Popen(args, cwd=HERE, creationflags=flags,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    log = open(HERE / "couch_hub.log", "a", encoding="utf-8")   # quiet runs keep a log here
+    subprocess.Popen(args, cwd=HERE, creationflags=flags, stdin=subprocess.DEVNULL, stdout=log,
+                     stderr=subprocess.STDOUT, env={**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"})
