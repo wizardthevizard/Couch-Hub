@@ -61,10 +61,21 @@ nav button.active{color:var(--txt)}
 #typebar input{flex:1;min-width:0;background:var(--panel);border:1px solid #2a2b31;color:var(--txt);border-radius:16px;padding:12px;font:600 16px Inter,sans-serif;user-select:text;-webkit-user-select:text}
 #typebar .b{min-height:0;padding:0 16px}
 .sens{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--mut)}.sens input{flex:1}
+.b.on{background:var(--txt);color:var(--bg)}
+#warn{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:10;background:#15161b;border:2px solid var(--acc);border-radius:24px;padding:20px;display:none;flex-direction:column;gap:12px;box-shadow:0 16px 48px rgba(0,0,0,.6)}
+#warn.on{display:flex}
+#warn b{font:800 24px Inter,sans-serif}
+#warn p{margin:0;color:var(--mut);font-size:14px}
+#warn .row .b{min-height:56px}
+#warn .pri{background:var(--acc);color:var(--bg)}
 #sleepInfo{font-size:13px;color:var(--acc);text-align:center;min-height:16px}
 </style>
 </head>
 <body>
+<div id="warn" role="alertdialog" aria-live="assertive">
+  <b id="warnT"></b><p>Still watching? Add more time.</p>
+  <div class="row c2"><button class="b pri" id="warnAdd">Add 15 minutes</button><button class="b" id="warnOff">Cancel timer</button></div>
+</div>
 <header><h1>COUCH REMOTE</h1><div id="status"><div id="dot"></div><span id="stxt">connecting…</span></div></header>
 
 <main>
@@ -122,12 +133,21 @@ nav button.active{color:var(--txt)}
   </section>
 
   <section class="view" id="v-more">
-    <div class="label">Sleep timer</div>
-    <div class="row c4">
-      <button class="b" data-sleep="15">15<small>min</small></button>
-      <button class="b" data-sleep="30">30<small>min</small></button>
-      <button class="b" data-sleep="60">60<small>min</small></button>
-      <button class="b" data-sleep="0">Off</button>
+    <div class="label">Timer</div>
+    <div class="row c2" id="kinds">
+      <button class="b on" data-kind="shutdown">Shut down</button>
+      <button class="b" data-kind="sleep">Sleep</button>
+    </div>
+    <div class="row c4" id="durs">
+      <button class="b" data-min="15">15<small>min</small></button>
+      <button class="b" data-min="30">30<small>min</small></button>
+      <button class="b" data-min="60">60<small>min</small></button>
+      <button class="b" data-min="90">90<small>min</small></button>
+    </div>
+    <div class="row c3" id="exts" hidden>
+      <button class="b" data-ext="15">+15<small>min</small></button>
+      <button class="b" data-ext="30">+30<small>min</small></button>
+      <button class="b" data-off>Off</button>
     </div>
     <div id="sleepInfo"></div>
     <div class="label">Windows</div>
@@ -143,7 +163,7 @@ nav button.active{color:var(--txt)}
     <div class="row c3">
       <button class="b" data-act="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><small>Lock</small></button>
       <button class="b" id="sleepNow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg><small>Sleep now</small></button>
-      <button class="b" data-act="exit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg><small>Exit hub</small></button>
+      <button class="b" id="shutNow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg><small>Shut down</small></button>
     </div>
   </section>
 </main>
@@ -165,7 +185,11 @@ function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?t=${encodeURIComponent(token)}`);
   ws.onopen = () => { dot.classList.add("on"); stxt.textContent = "connected"; retry = 500; };
   ws.onclose = () => { dot.classList.remove("on"); stxt.textContent = "reconnecting…"; setTimeout(connect, retry); retry = Math.min(retry * 2, 5000); };
-  ws.onmessage = e => { const d = JSON.parse(e.data); if (d.t === "sleep_set") showSleep(d.left); };
+  ws.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.t === "status") showTimer(d);
+    if (d.t === "warn" && navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+  };
 }
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function buzz(ms = 12) { if (navigator.vibrate) navigator.vibrate(ms); }
@@ -192,6 +216,7 @@ document.querySelectorAll("[data-keys]").forEach(b => {
 });
 document.querySelectorAll("[data-act]").forEach(b => holdable(b, () => { send({ t: "action", a: b.dataset.act }); buzz(20); }));
 document.getElementById("sleepNow").onclick = () => { if (confirm("Put the PC to sleep now?")) send({ t: "action", a: "sleep" }); };
+document.getElementById("shutNow").onclick = () => { if (confirm("Shut down the PC now?")) send({ t: "action", a: "shutdown" }); };
 
 /* apps */
 fetch(`/api/config?t=${encodeURIComponent(token)}`).then(r => r.json()).then(cfg => {
@@ -211,17 +236,30 @@ fetch(`/api/config?t=${encodeURIComponent(token)}`).then(r => r.json()).then(cfg
   }));
 });
 
-/* sleep */
-let sleepTick;
-function showSleep(left) {
-  clearInterval(sleepTick);
-  const el = document.getElementById("sleepInfo");
-  if (!left) { el.textContent = ""; return; }
-  const end = Date.now() + left * 1000;
-  const upd = () => { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); el.textContent = `PC sleeps in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  upd(); sleepTick = setInterval(upd, 1000);
+/* timer: shut down or sleep, with a 5-minute warning */
+let timerTick, kind = "shutdown";
+const $id = x => document.getElementById(x);
+function showTimer(d) {
+  clearInterval(timerTick);
+  const on = d.timer_left > 0, end = Date.now() + d.timer_left * 1000;
+  const verb = d.timer_kind === "shutdown" ? "Shuts down" : "Sleeps";
+  $id("durs").hidden = on; $id("exts").hidden = !on;
+  $id("warn").classList.toggle("on", !!d.warning);
+  const upd = () => {
+    const s = Math.max(0, Math.round((end - Date.now()) / 1000)), t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    $id("sleepInfo").textContent = on ? `PC ${verb.toLowerCase()} in ${t}` : "";
+    $id("warnT").textContent = `${d.timer_kind === "shutdown" ? "Shutting down" : "Going to sleep"} in ${t}`;
+  };
+  upd(); if (on) timerTick = setInterval(upd, 1000);
 }
-document.querySelectorAll("[data-sleep]").forEach(b => b.onclick = () => { send({ t: "sleep_in", min: +b.dataset.sleep }); buzz(20); });
+document.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => {
+  kind = b.dataset.kind; document.querySelectorAll("[data-kind]").forEach(x => x.classList.toggle("on", x === b)); buzz();
+});
+document.querySelectorAll("[data-min]").forEach(b => b.onclick = () => { send({ t: "timer", kind, min: +b.dataset.min }); buzz(20); });
+document.querySelectorAll("[data-ext]").forEach(b => b.onclick = () => { send({ t: "extend", min: +b.dataset.ext }); buzz(20); });
+document.querySelector("[data-off]").onclick = () => { send({ t: "timer", min: 0 }); buzz(20); };
+$id("warnAdd").onclick = () => { send({ t: "extend", min: 15 }); buzz(20); };
+$id("warnOff").onclick = () => { send({ t: "timer", min: 0 }); buzz(20); };
 
 /* mouse buttons + typing */
 document.getElementById("lclick").onclick = () => { send({ t: "click", b: "left" }); buzz(); };

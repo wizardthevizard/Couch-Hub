@@ -24,6 +24,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import aiohttp
@@ -489,6 +490,19 @@ def sleep_pc(dry):
         subprocess.Popen(["systemctl", "suspend"])
 
 
+def shutdown_pc(dry):
+    if dry:
+        print("  [power] SHUT DOWN")
+        return
+    s = platform.system()
+    if s == "Windows":
+        subprocess.Popen(["shutdown", "/s", "/t", "0"], creationflags=0x08000000)
+    elif s == "Darwin":
+        subprocess.Popen(["osascript", "-e", 'tell app "System Events" to shut down'])
+    else:
+        subprocess.Popen(["systemctl", "poweroff"])
+
+
 def lock_pc(inp, dry):
     if dry:
         print("  [power] LOCK")
@@ -499,10 +513,14 @@ def lock_pc(inp, dry):
         inp.press(["win", "l"])
 
 
+PORT_HOLDER = {"port": 8765}
+
+
 # ============================================================ web app
 def make_app(cfg_path, token, phone_url, inp, ctl, dry):
-    state = {"sleep_task": None, "sleep_end": None, "phones": 0}
-    hub_sockets = set()
+    WARN_SECS = 5 * 60
+    state = {"timer_end": None, "timer_kind": None, "tasks": [], "reminder": None, "warned": False, "phones": 0}
+    hub_sockets, phone_sockets = set(), set()
 
     def load_cfg():
         return json.loads(Path(cfg_path).read_text(encoding="utf-8"))
@@ -522,31 +540,85 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
         return is_local(req) or req.query.get("t") == token
 
     def status():
-        end = state["sleep_end"]
-        left = max(0, int(end - asyncio.get_running_loop().time())) if end else 0
-        return {"t": "status", "phones": state["phones"], "sleep_left": left}
+        end = state["timer_end"]
+        left = max(0, int(end - time.time())) if end else 0
+        return {"t": "status", "phones": state["phones"], "timer_left": left,
+                "timer_kind": state["timer_kind"] if end else None, "warning": bool(end and state["warned"])}
 
-    async def broadcast(msg):
-        for ws in list(hub_sockets):
-            try:
-                await ws.send_json(msg)
-            except Exception:
-                hub_sockets.discard(ws)
+    async def broadcast(msg, phones=False):
+        for group in ((hub_sockets, phone_sockets) if phones else (hub_sockets,)):
+            for ws in list(group):
+                try:
+                    await ws.send_json(msg)
+                except Exception:
+                    group.discard(ws)
 
-    async def set_sleep(mins):
-        t = state["sleep_task"]
-        if t and not t.done():
-            t.cancel()
-        state["sleep_task"], state["sleep_end"] = None, None
-        if mins:
-            async def later(m=mins):
-                await asyncio.sleep(m * 60)
-                state["sleep_end"] = None
-                sleep_pc(dry)
-            state["sleep_end"] = asyncio.get_running_loop().time() + mins * 60
-            state["sleep_task"] = asyncio.create_task(later())
-        print(f"  sleep timer: {mins} min" if mins else "  sleep timer off")
-        await broadcast(status())
+    def close_reminder():
+        p = state["reminder"]
+        if p and p.poll() is None:
+            p.terminate()
+        state["reminder"] = None
+
+    def show_reminder():
+        """Always-on-top countdown window, so the warning shows over Netflix, Steam or anything else."""
+        if dry or not IS_WIN:
+            print("  [timer] 5-minute warning")
+            return
+        close_reminder()
+        state["reminder"] = subprocess.Popen(
+            [pythonw(), str(HERE / "reminder.pyw"), str(PORT_HOLDER["port"]), str(state["timer_end"]), state["timer_kind"]],
+            cwd=HERE, creationflags=0x00000008)
+
+    def cancel_tasks():
+        for t in state["tasks"]:
+            if not t.done():
+                t.cancel()
+        state["tasks"] = []
+
+    def schedule():
+        cancel_tasks()
+        end = state["timer_end"]
+
+        async def warn():
+            await asyncio.sleep(max(0, end - WARN_SECS - time.time()))
+            state["warned"] = True
+            show_reminder()
+            await broadcast(status(), phones=True)
+            await broadcast({"t": "warn"}, phones=True)
+
+        async def fire():
+            await asyncio.sleep(max(0, end - time.time()))
+            kind = state["timer_kind"]
+            state["timer_end"], state["timer_kind"], state["warned"] = None, None, False
+            close_reminder()
+            await broadcast(status(), phones=True)
+            print(f"  timer finished: {kind}")
+            (shutdown_pc if kind == "shutdown" else sleep_pc)(dry)
+
+        state["tasks"] = [asyncio.create_task(warn()), asyncio.create_task(fire())]
+
+    async def set_timer(kind, mins):
+        cancel_tasks()
+        close_reminder()
+        state["warned"] = False
+        if mins and kind in ("shutdown", "sleep"):
+            state["timer_end"], state["timer_kind"] = time.time() + mins * 60, kind
+            schedule()
+            print(f"  timer: {kind} in {mins} min")
+        else:
+            state["timer_end"], state["timer_kind"] = None, None
+            print("  timer off")
+        await broadcast(status(), phones=True)
+
+    async def extend(mins):
+        if not state["timer_end"]:
+            return
+        state["timer_end"] = max(state["timer_end"], time.time()) + mins * 60
+        state["warned"] = False
+        close_reminder()
+        schedule()
+        print(f"  timer extended by {mins} min")
+        await broadcast(status(), phones=True)
 
     async def launch(tile_id):
         t = tiles().get(tile_id)
@@ -579,10 +651,17 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
             await ctl.close()
             asyncio.get_running_loop().call_later(0.5, os._exit, 0)
         elif name == "sleep":
-            await set_sleep(0)
+            await set_timer(None, 0)
             sleep_pc(dry)
-        elif name == "sleep_in":
-            await set_sleep(clamp(d.get("min", 0), 0, 600))
+        elif name == "shutdown":
+            await set_timer(None, 0)
+            shutdown_pc(dry)
+        elif name == "timer":
+            await set_timer(d.get("kind"), clamp(d.get("min", 0), 0, 600))
+        elif name == "extend":
+            await extend(clamp(d.get("min", 15), 1, 240))
+        elif name == "sleep_in":                  # older phone pages
+            await set_timer("sleep", clamp(d.get("min", 0), 0, 600))
         elif name == "lock":
             lock_pc(inp, dry)
         elif name == "back":
@@ -718,9 +797,9 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
         ws = web.WebSocketResponse(heartbeat=20)
         await ws.prepare(req)
         state["phones"] += 1
+        phone_sockets.add(ws)
         print(f"  phone connected ({req.remote})")
-        await broadcast(status())
-        await ws.send_json({"t": "sleep_set", "left": status()["sleep_left"]})
+        await broadcast(status(), phones=True)
         try:
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
@@ -740,15 +819,19 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
                         inp.type(str(d["s"])[:500])
                     elif t == "launch":
                         await launch(str(d.get("id")))
-                    elif t == "action" and d.get("a") in ("home", "back", "menu", "exit", "sleep", "lock"):
+                    elif t == "action" and d.get("a") in ("home", "back", "menu", "exit", "sleep", "shutdown", "lock"):
                         await action(d["a"])
+                    elif t == "timer":
+                        await set_timer(d.get("kind"), clamp(d.get("min", 0), 0, 600))
+                    elif t == "extend":
+                        await extend(clamp(d.get("min", 15), 1, 240))
                     elif t == "sleep_in":
-                        await set_sleep(clamp(d.get("min", 0), 0, 600))
-                        await ws.send_json({"t": "sleep_set", "left": status()["sleep_left"]})
+                        await set_timer("sleep", clamp(d.get("min", 0), 0, 600))
                 except Exception as e:
                     print("  bad message:", msg.data[:100], e)
         finally:
             state["phones"] -= 1
+            phone_sockets.discard(ws)
             print("  phone disconnected")
             await broadcast(status())
         return ws
@@ -771,6 +854,7 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
 
 # ============================================================ main
 async def amain(args):
+    PORT_HOLDER["port"] = args.port
     cfg_path = Path(args.config).resolve()
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     token = load_token(args.new_token)

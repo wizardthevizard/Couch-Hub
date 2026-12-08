@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Couch Hub</title>
-<link rel="icon" type="image/svg+xml" href="/icons/app/couch-hub.svg">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/app/couch-hub-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icons/app/couch-hub-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -270,7 +270,7 @@ body.dragging,body.dragging .handle{cursor:grabbing}
         <div class="meta">
           <span class="k">Last opened</span><span id="i-last"></span>
           <span class="k">Section</span><span id="i-sec"></span>
-          <span class="k">Sleep timer</span><span id="i-sleep"></span>
+          <span class="k">Timer</span><span id="i-sleep"></span>
         </div>
       </div>
       <div class="foot">
@@ -349,12 +349,14 @@ body.dragging,body.dragging .handle{cursor:grabbing}
       </div>
 
       <div class="pane" id="p-power">
-        <div class="sh"><h2>Sleep timer</h2><span id="pw-left"></span></div>
+        <div class="sh"><h2>Timer</h2><span id="pw-left"></span></div>
+        <div class="seg" id="kindseg"></div>
         <div class="seg" id="sleepseg"></div>
-        <div class="sh" style="margin-top:16px"><h2>Power</h2></div>
+        <div class="sh" style="margin-top:8px"><h2>Power</h2><span>You get a reminder 5 minutes before the timer ends</span></div>
         <div class="btns">
           <button class="btn f" data-act="lock">Lock PC</button>
           <button class="btn f" data-act="sleep">Sleep now</button>
+          <button class="btn f" data-act="shutdown">Shut down</button>
           <button class="btn f" data-act="exit">Close hub</button>
         </div>
         <div class="sh" style="margin-top:16px"><h2>Couch Hub</h2></div>
@@ -431,7 +433,7 @@ function fillChip(el, t) {
 /* ---------- state ---------- */
 let cfg = null, sections = [], sec = 0, pos = 0, theme = "index";
 const secPos = {};
-let phones = 0, sleepAt = 0;
+let phones = 0, timerAt = 0, timerKindNow = null, warnOpen = false;
 const lastOpened = LS.get("last", {});
 const cur = () => sections[sec]?.tiles[pos];
 
@@ -567,13 +569,15 @@ async function open() {
 
 /* ---------- confirm dialog ---------- */
 let confirmCb = null;
-function confirmBox(title, text, yes, cb) {
+let confirmNo = null;
+function confirmBox(title, text, yes, cb, noText = "Cancel", noCb = null) {
   $("#cf-title").textContent = title; $("#cf-text").textContent = text; $("#cf-yes").textContent = yes;
-  confirmCb = cb; $("#confirm").classList.add("on"); $("#cf-no").focus();
+  $("#cf-no").textContent = noText; confirmCb = cb; confirmNo = noCb;
+  $("#confirm").classList.add("on"); (noCb ? $("#cf-yes") : $("#cf-no")).focus();
 }
-function closeConfirm() { $("#confirm").classList.remove("on"); confirmCb = null; }
+function closeConfirm() { $("#confirm").classList.remove("on"); confirmCb = null; confirmNo = null; }
 $("#cf-yes").onclick = () => { const cb = confirmCb; closeConfirm(); cb && cb(); };
-$("#cf-no").onclick = closeConfirm;
+$("#cf-no").onclick = () => { const cb = confirmNo; closeConfirm(); cb && cb(); };
 
 /* ---------- settings ---------- */
 let pane = "look", moving = null, flat = [];
@@ -702,11 +706,26 @@ function renderBrowser() {
   });
 }
 
+let timerKind = "shutdown";
 function renderPower() {
+  const ks = $("#kindseg"); ks.innerHTML = "";
+  [["shutdown", "Shut down"], ["sleep", "Sleep"]].forEach(([k, label]) => {
+    const b = document.createElement("button"); b.className = "btn f" + (k === timerKind ? " cur" : ""); b.textContent = label;
+    b.onclick = () => { timerKind = k; renderPower(); $$("#kindseg .btn")[k === "shutdown" ? 0 : 1].focus(); };
+    ks.appendChild(b);
+  });
   const seg = $("#sleepseg"); seg.innerHTML = "";
-  [15, 30, 60, 90, 0].forEach(m => {
-    const b = document.createElement("button"); b.className = "btn f"; b.textContent = m ? `${m} min` : "Off";
-    b.onclick = () => api("/api/action", { action: "sleep_in", min: m }).then(() => toast(m ? `Sleeping in ${m} min` : "Sleep timer off"));
+  const extending = timerAt > 0;
+  const opts = extending ? [["+15 min", 15, "extend"], ["+30 min", 30, "extend"], ["Turn off", 0, "timer"]]
+                         : [[`15 min`, 15], [`30 min`, 30], [`60 min`, 60], [`90 min`, 90]];
+  opts.forEach(([label, m, act]) => {
+    const b = document.createElement("button"); b.className = "btn f"; b.textContent = label;
+    b.onclick = () => {
+      if (act === "extend") return api("/api/action", { action: "extend", min: m }).then(() => toast(`Added ${m} minutes`));
+      if (act === "timer") return api("/api/action", { action: "timer", min: 0 }).then(() => toast("Timer off"));
+      api("/api/action", { action: "timer", kind: timerKind, min: m })
+        .then(() => toast(`${timerKind === "shutdown" ? "Shutting down" : "Sleeping"} in ${m} minutes`));
+    };
     seg.appendChild(b);
   });
   const as = $("#autostart");
@@ -722,6 +741,7 @@ function renderPower() {
     const a = b.dataset.act;
     if (a === "quit") return confirmBox("Quit Couch Hub?", "The hub closes and the phone remote stops working until you open Couch Hub again.", "Quit", () => api("/api/action", { action: "quit" }));
     if (a === "sleep") confirmBox("Sleep the PC?", "You can wake it with the keyboard or mouse.", "Sleep now", () => api("/api/action", { action: "sleep" }));
+    else if (a === "shutdown") confirmBox("Shut down the PC?", "Save anything you're working on first.", "Shut down", () => api("/api/action", { action: "shutdown" }));
     else api("/api/action", { action: a });
   });
   renderStatus();
@@ -820,9 +840,11 @@ function tick() {
   $("#i-date").textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
   renderStatus();
 }
+function timerLeft() { return timerAt ? Math.max(0, Math.round((timerAt - Date.now()) / 1000)) : 0; }
+function mmss(s) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
 function sleepText() {
-  const left = sleepAt ? Math.max(0, Math.round((sleepAt - Date.now()) / 1000)) : 0;
-  return left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "Off";
+  const left = timerLeft();
+  return left ? `${timerKindNow === "shutdown" ? "Shut down" : "Sleep"} in ${mmss(left)}` : "Off";
 }
 function renderStatus() {
   const on = phones > 0;
@@ -832,7 +854,8 @@ function renderStatus() {
   }
   $("#i-sleep").textContent = sleepText();
   $("#ph-status").textContent = on ? `${phones} phone${phones > 1 ? "s" : ""} connected` : "No phone connected yet";
-  $("#pw-left").textContent = sleepAt ? `PC sleeps in ${sleepText().replace(" left", "")}` : "Timer off";
+  $("#pw-left").textContent = timerAt ? sleepText() : "Off";
+  if (warnOpen) $("#cf-title").textContent = `${timerKindNow === "shutdown" ? "Shutting down" : "Going to sleep"} in ${mmss(timerLeft())}`;
 }
 setInterval(tick, 1000);
 
@@ -840,7 +863,20 @@ function connectHub() {
   const ws = new WebSocket(`ws://${location.host}/hubws`);
   ws.onmessage = e => {
     const d = JSON.parse(e.data);
-    if (d.t === "status") { phones = d.phones; sleepAt = d.sleep_left ? Date.now() + d.sleep_left * 1000 : 0; renderStatus(); }
+    if (d.t === "status") {
+      const had = timerAt > 0;
+      phones = d.phones; timerKindNow = d.timer_kind; timerAt = d.timer_left ? Date.now() + d.timer_left * 1000 : 0;
+      if (warnOpen && !d.warning) { warnOpen = false; closeConfirm(); }
+      if (had !== timerAt > 0 && settingsOn() && pane === "power") renderPower();
+      renderStatus();
+    }
+    if (d.t === "warn" && !cfg.windows) {   // on Windows a pop-up over every app does this job
+      warnOpen = true;
+      confirmBox("", "Still watching? Add more time.", "Add 15 minutes",
+        () => { warnOpen = false; api("/api/action", { action: "extend", min: 15 }); }, "Cancel timer",
+        () => { warnOpen = false; api("/api/action", { action: "timer", min: 0 }); });
+      renderStatus();
+    }
     if (d.t === "menu") settingsOn() ? closeSettings() : openSettings("look");
     if (d.t === "config" && !settingsOn()) loadConfig();
   };
