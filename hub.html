@@ -180,6 +180,17 @@ body.dragging,body.dragging .handle{cursor:grabbing}
 .field input:focus{border-color:var(--ink)}
 .seg{display:flex;gap:var(--s3);flex-wrap:wrap}
 .seg .btn.cur{background:#232429;border-color:var(--ink)}
+.bros{display:flex;flex-direction:column;gap:var(--s3)}
+.bro{all:unset;cursor:pointer;display:flex;align-items:center;gap:var(--s4);padding:var(--s5) var(--s6);border-radius:var(--r-lg);background:var(--card);outline:1px solid #25262c;transition:transform .2s var(--ease)}
+.bro:hover{transform:translateX(4px)}
+.bro:focus{outline:3px solid var(--ink);outline-offset:4px}
+.bro.na{opacity:.4;cursor:default}
+.bro .tx{flex:1;display:flex;flex-direction:column;gap:var(--s1)}
+.bro b{font-size:var(--t-lead);font-weight:700}
+.bro small{font-size:var(--t-cap);color:var(--ink3);line-height:1.5}
+.bro .tag{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.bro.cur .dot{border:8px solid var(--ink)}
+.note{margin:0;font-size:var(--t-cap);color:var(--ink3)}
 .qrbox{display:flex;gap:var(--s12);align-items:center}
 .qrbox img{width:296px;height:296px;background:#fff;border-radius:var(--r-lg);padding:var(--s4)}
 .qrbox .url{font-size:var(--t-cap);color:var(--ink3);word-break:break-all;max-width:640px}
@@ -270,6 +281,7 @@ body.dragging,body.dragging .handle{cursor:grabbing}
     <nav>
       <h1>Settings</h1>
       <button class="navb f" data-pane="look">Look &amp; apps</button>
+      <button class="navb f" data-pane="browser">Browser</button>
       <button class="navb f" data-pane="phone">Phone remote</button>
       <button class="navb f" data-pane="power">Sleep &amp; power</button>
       <button class="navb f" data-pane="about">About</button>
@@ -313,6 +325,12 @@ body.dragging,body.dragging .handle{cursor:grabbing}
         <div class="btns"><button class="btn pri f" id="add-save">Add to hub</button><button class="btn f" id="add-cancel">Cancel</button></div>
       </div>
 
+      <div class="pane" id="p-browser">
+        <div class="sh"><h2>Browser</h2><span>Switching restarts the hub in the new browser</span></div>
+        <div class="bros" id="bros"></div>
+        <p class="note">Each browser keeps its own sign-ins, so you sign in to your apps once in each one you use.</p>
+      </div>
+
       <div class="pane" id="p-phone">
         <div class="sh"><h2>Phone remote</h2><span id="ph-status"></span></div>
         <div class="qrbox"><img id="qr" alt="QR code for the phone remote"><div style="display:flex;flex-direction:column;gap:16px">
@@ -340,6 +358,7 @@ body.dragging,body.dragging .handle{cursor:grabbing}
           <span>Settings</span><span>S key, Menu key, controller Start, phone Settings</span>
           <span>Move and open</span><span>Arrows and Enter, D-pad and OK, mouse</span>
           <span>Apps file</span><span>apps.json in the Couch Hub folder</span>
+          <span>Ad blocking</span><span>Use Brave in Settings, Browser</span>
           <span>Logos</span><span>dashboard-icons (Apache-2.0); others load from each site</span>
         </div>
       </div>
@@ -556,6 +575,7 @@ function showPane(p, focusFirst) {
   if (p === "look") renderLook();
   if (p === "phone") { $("#qr").src = "/api/qr.svg"; $("#ph-url").textContent = cfg.phone_url || ""; renderStatus(); }
   if (p === "power") renderPower();
+  if (p === "browser") renderBrowser();
   if (p === "add") renderAdd();
   if (focusFirst) (p === "add" ? $("#add-name") : $(`.navb[data-pane="${p}"]`)).focus();
 }
@@ -644,6 +664,30 @@ $("#add-save").onclick = async () => {
   await save(); $("#add-name").value = ""; $("#add-url").value = "";
   toast(`${name} added`); await loadConfig(); openSettings("look");
 };
+
+const BRO_INFO = {
+  brave: ["Brave", "Blocks ads and trackers on every site with Brave Shields. Netflix and Prime usually stream at up to 720p."],
+  edge: ["Microsoft Edge", "Sharpest Netflix and Prime Video on Windows (1080p and higher). No ad blocking."],
+  chrome: ["Google Chrome", "No ad blocking. Netflix and Prime usually stream at up to 720p."]
+};
+function renderBrowser() {
+  const box = $("#bros"); box.innerHTML = "";
+  Object.entries(BRO_INFO).forEach(([id, [name, desc]]) => {
+    const ok = cfg.browsers?.[id], cur = cfg.browser === id;
+    const b = document.createElement("button");
+    b.className = "bro f" + (cur ? " cur" : "") + (ok ? "" : " na");
+    b.innerHTML = `<span class="tx"><b></b><small></small></span><span class="tag"></span><i class="dot"></i>`;
+    b.querySelector("b").textContent = name; b.querySelector("small").textContent = desc;
+    b.querySelector(".tag").textContent = cur ? "In use" : ok ? "" : "Not installed";
+    b.onclick = async () => {
+      if (!ok || cur) return;
+      toast(`Restarting in ${name}…`);
+      const r = await api("/api/config", { browser: id });
+      if (r.ok === false) toast(`${name} isn't installed`);
+    };
+    box.appendChild(b);
+  });
+}
 
 function renderPower() {
   const seg = $("#sleepseg"); seg.innerHTML = "";

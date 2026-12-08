@@ -19,15 +19,20 @@ Two looks, switchable in Settings:
 
 1. Install Python 3.10+ from python.org and tick **Add Python to PATH**.
 2. Download or clone this folder, then double-click **start.bat**.
-   The first run installs the packages and opens the hub full screen in Microsoft Edge.
+   The first run installs the packages and opens the hub full screen in Brave.
 3. If Windows Firewall asks, allow **Private networks**, and make sure your Wi-Fi is set to Private.
 4. Sign in to Netflix, Prime and the rest once inside the hub.
-   It uses its own Edge profile, so the logins stay separate from your normal browser.
+   It uses its own browser profile, so the logins stay separate from your normal browser.
 5. For the phone remote, open **Settings → Phone remote** and scan the QR code.
    In Chrome on the phone, use ⋮ → **Add to Home screen**.
 
-Edge is the default browser because it streams Netflix and Prime at higher quality on Windows than Chrome does.
-Set `"browser": "chrome"` in `apps.json` to use Chrome instead.
+**Browser.** The hub runs in **Brave** by default, so Brave Shields block ads and trackers on every site.
+Switch in **Settings → Browser**:
+- **Brave**: blocks ads; Netflix and Prime usually stream at up to 720p.
+- **Edge**: sharpest Netflix and Prime on Windows (1080p and higher); no ad blocking.
+- **Chrome**: no ad blocking.
+
+The first time Netflix or Prime plays in Brave, Brave asks to enable Widevine (the video protection those services need). Click **Enable**.
 
 ## Controls
 

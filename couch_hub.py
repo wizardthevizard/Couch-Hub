@@ -156,30 +156,47 @@ def start_home_hotkey(loop, on_home):
 
 
 # ============================================================ browser control (CDP)
-def find_browser(pref):
-    if pref and os.path.isfile(pref):
-        return pref
-    rel = {"edge": r"Microsoft\Edge\Application\msedge.exe",
-           "chrome": r"Google\Chrome\Application\chrome.exe"}
-    order = [pref] + [b for b in rel if b != pref] if pref in rel else list(rel)
-    bases = [os.environ.get(k) for k in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA")]
-    for b in order:
-        for base in bases:
-            if base and os.path.isfile(os.path.join(base, rel[b])):
-                return os.path.join(base, rel[b])
-    for name in ("msedge", "microsoft-edge", "google-chrome", "chromium", "chromium-browser", "chrome"):
-        p = shutil.which(name)
+BROWSERS = {
+    "brave": (r"BraveSoftware\Brave-Browser\Application\brave.exe", ("brave", "brave-browser")),
+    "edge": (r"Microsoft\Edge\Application\msedge.exe", ("msedge", "microsoft-edge")),
+    "chrome": (r"Google\Chrome\Application\chrome.exe", ("google-chrome", "chrome", "chromium")),
+}
+
+
+def find_exact(name):
+    """Path of one named browser, or None if it isn't installed."""
+    if name not in BROWSERS:
+        return None
+    rel, cmds = BROWSERS[name]
+    for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        base = os.environ.get(k)
+        if base and os.path.isfile(os.path.join(base, rel)):
+            return os.path.join(base, rel)
+    for cmd in cmds:
+        p = shutil.which(cmd)
         if p:
             return p
     return None
 
 
+def find_browser(pref):
+    """(name, path): the preferred browser, else the first installed one."""
+    if pref and os.path.isfile(pref):
+        return "custom", pref
+    for name in [pref] + [b for b in BROWSERS if b != pref]:
+        p = find_exact(name)
+        if p:
+            return name, p
+    return None, None
+
+
 class BrowserCtl:
     """Runs one fullscreen browser window and steers it over the DevTools protocol."""
 
-    def __init__(self, exe, cdp_port, hub_url, profile_dir, extra_args):
-        self.exe, self.cdp_port, self.hub_url = exe, cdp_port, hub_url
-        self.profile, self.extra = profile_dir, extra_args
+    def __init__(self, name, exe, cdp_port, hub_url, profile_root, extra_args):
+        self.name, self.exe, self.cdp_port, self.hub_url = name, exe, cdp_port, hub_url
+        self.profile_root, self.extra = Path(profile_root), extra_args
+        self.profile = str(self.profile_root / f"{name}-profile")
         self.tv_ua = DEFAULT_TV_UA
         self.session = None
         self.ws = None
@@ -205,7 +222,7 @@ class BrowserCtl:
 
     async def launch(self):
         if not self.exe:
-            raise RuntimeError("Edge/Chrome not found - set \"browser\" in apps.json to its .exe path")
+            raise RuntimeError("Brave/Edge/Chrome not found - set \"browser\" in apps.json to its .exe path")
         args = [self.exe,
                 f"--remote-debugging-port={self.cdp_port}",
                 f"--user-data-dir={self.profile}",
@@ -333,6 +350,17 @@ class BrowserCtl:
                 await asyncio.sleep(0.2)
                 if await asyncio.to_thread(force_foreground, "Couch Hub"):
                     break
+
+    async def switch(self, name, exe):
+        """Close the current browser and reopen the hub in another one."""
+        await self.close()
+        for _ in range(25):
+            if not await self.alive():
+                break
+            await asyncio.sleep(0.2)
+        self.name, self.exe = name, exe
+        self.profile = str(self.profile_root / f"{name}-profile")
+        await self.home()
 
     async def close(self):
         try:
@@ -511,7 +539,8 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
             raise web.HTTPForbidden()
         cfg = load_cfg()
         out = {"theme": cfg.get("theme", "index"), "accent": cfg.get("accent", "#d4ff3a"),
-               "rows": cfg.get("rows", [])}
+               "rows": cfg.get("rows", []), "browser": ctl.name,
+               "browsers": {b: bool(find_exact(b)) for b in BROWSERS}}
         if is_local(req):
             out["phone_url"] = phone_url
         return web.json_response(out)
@@ -523,6 +552,13 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
         cfg = load_cfg()
         if d.get("theme") in ("index", "spotlight"):
             cfg["theme"] = d["theme"]
+        switch_to = None
+        if d.get("browser") in BROWSERS and d["browser"] != ctl.name:
+            exe = find_exact(d["browser"])
+            if not exe:
+                return web.json_response({"ok": False, "error": "not installed"})
+            cfg["browser"] = d["browser"]
+            switch_to = (d["browser"], exe)
         if isinstance(d.get("rows"), list):
             old = tiles()
             rows = []
@@ -545,7 +581,13 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
                 rows.append({"title": str(r.get("title", ""))[:30], "tiles": ts})
             cfg["rows"] = rows
         save_cfg(cfg)
-        await broadcast({"t": "config"})
+        if switch_to:   # reply first: the page asking is about to be closed
+            async def later():
+                await asyncio.sleep(0.4)
+                await ctl.switch(*switch_to)
+            asyncio.create_task(later())
+        else:
+            await broadcast({"t": "config"})
         return web.json_response({"ok": True})
 
     async def api_post(req):
@@ -646,12 +688,12 @@ async def amain(args):
     hub_url = f"http://127.0.0.1:{args.port}/hub"
 
     if IS_WIN:
-        profile = Path(os.environ.get("LOCALAPPDATA", HERE)) / "CouchHub" / "browser-profile"
+        profile_root = Path(os.environ.get("LOCALAPPDATA", HERE)) / "CouchHub"
     else:
-        profile = Path.home() / ".couchhub" / "browser-profile"
+        profile_root = Path.home() / ".couchhub"
     extra = os.environ.get("COUCH_BROWSER_ARGS", "").split()
-    ctl = BrowserCtl(find_browser(args.browser or cfg.get("browser", "edge")),
-                     args.cdp_port, hub_url, str(profile), extra)
+    bname, bexe = find_browser(args.browser or cfg.get("browser", "brave"))
+    ctl = BrowserCtl(bname, bexe, args.cdp_port, hub_url, profile_root, extra)
     ctl.tv_ua = cfg.get("tv_user_agent") or DEFAULT_TV_UA
     ctl.session = aiohttp.ClientSession()
 
@@ -661,7 +703,7 @@ async def amain(args):
     await web.TCPSite(runner, "0.0.0.0", args.port).start()
 
     print("\n  Couch Hub is running")
-    print(f"  Browser : {ctl.exe or 'NOT FOUND'}")
+    print(f"  Browser : {ctl.name or ''} {ctl.exe or 'NOT FOUND'}")
     print(f"  Phone   : {phone_url}")
     print("  Home    : Ctrl+Alt+H  (or a remote's Home key)")
     try:
@@ -688,7 +730,7 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--cdp-port", type=int, default=9333)
     ap.add_argument("--config", default=str(HERE / "apps.json"))
-    ap.add_argument("--browser", help="edge, chrome, or a path to the browser .exe")
+    ap.add_argument("--browser", help="brave, edge, chrome, or a path to the browser .exe")
     ap.add_argument("--no-browser", action="store_true", help="phone remote only, don't open the hub")
     ap.add_argument("--dry-run", action="store_true", help="print inputs instead of pressing keys")
     ap.add_argument("--new-token", action="store_true", help="make a new phone link")
