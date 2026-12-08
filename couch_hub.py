@@ -10,7 +10,7 @@ Control it with:
 
 Run:  python couch_hub.py        (or double-click start.bat)
 
-Press  Ctrl+Alt+H  (or a remote's "Home" button) from anywhere to come back to the hub.
+Press  Home  in any app opened from the hub to come back to it.
 
 Edit apps.json to add/remove tiles.
 """
@@ -125,8 +125,17 @@ def force_foreground(title_part):
     return True
 
 
-def start_home_hotkey(loop, on_home):
-    """Ctrl+Alt+H or the 'Browser Home' key (sent by many remotes) -> back to hub."""
+def foreground_pid():
+    import ctypes
+    from ctypes import wintypes
+    pid = wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(ctypes.windll.user32.GetForegroundWindow(), ctypes.byref(pid))
+    return pid.value
+
+
+def start_home_hotkey(loop, on_home, should_capture):
+    """Home key -> back to the hub, but only while the hub's window (or an app opened from it) is in front,
+    so Home keeps working normally everywhere else. A remote's 'Browser Home' button always works."""
     if not IS_WIN:
         return
     try:
@@ -135,9 +144,8 @@ def start_home_hotkey(loop, on_home):
     except Exception as e:
         print("  (home hotkey disabled:", e, ")")
         return
-    gaks = ctypes.windll.user32.GetAsyncKeyState
-    VK_BROWSER_HOME, VK_H, VK_CTRL, VK_ALT = 0xAC, 0x48, 0x11, 0x12
-    holder = {}
+    VK_BROWSER_HOME, VK_HOME = 0xAC, 0x24
+    holder = {"captured": False}
 
     def filt(msg, data):
         vk = data.vkCode
@@ -146,9 +154,13 @@ def start_home_hotkey(loop, on_home):
             if down:
                 asyncio.run_coroutine_threadsafe(on_home(), loop)
             holder["l"].suppress_event()          # don't let the browser also handle it
-        elif down and vk == VK_H and gaks(VK_CTRL) & 0x8000 and gaks(VK_ALT) & 0x8000:
-            asyncio.run_coroutine_threadsafe(on_home(), loop)
-            holder["l"].suppress_event()
+        elif vk == VK_HOME:
+            if down:
+                holder["captured"] = bool(should_capture())
+                if holder["captured"]:
+                    asyncio.run_coroutine_threadsafe(on_home(), loop)
+            if holder["captured"]:
+                holder["l"].suppress_event()
         return True
 
     holder["l"] = keyboard.Listener(win32_event_filter=filt)
@@ -204,6 +216,7 @@ class BrowserCtl:
         self.target_id = None
         self.msg_id = 0
         self.pending = {}
+        self.pid = None           # the hub browser's main process (owns its window)
         self.tv = False          # YouTube-TV user agent currently applied
         self.mode = "hub"        # hub | web | tv | app
         self.lock = asyncio.Lock()
@@ -231,7 +244,7 @@ class BrowserCtl:
                 "--autoplay-policy=no-user-gesture-required",
                 f"--app={self.hub_url}", *self.extra]
         kw = {"creationflags": 0x00000008} if IS_WIN else {"start_new_session": True}  # detached
-        subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+        self.pid = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw).pid
         for _ in range(75):
             await asyncio.sleep(0.2)
             if await self.alive():
@@ -786,7 +799,7 @@ async def amain(args):
     print("\n  Couch Hub is running")
     print(f"  Browser : {ctl.name or ''} {ctl.exe or 'NOT FOUND'}")
     print(f"  Phone   : {phone_url}")
-    print("  Home    : Ctrl+Alt+H  (or a remote's Home key)")
+    print("  Home    : Home key, from any app opened in the hub")
     try:
         import qrcode
         q = qrcode.QRCode(border=1)
@@ -796,7 +809,11 @@ async def amain(args):
         pass
     print("  Close this window to stop.\n")
 
-    start_home_hotkey(asyncio.get_running_loop(), ctl.home)
+    def should_capture():
+        if ctl.mode == "app":                      # something like Steam was opened from the hub
+            return True
+        return ctl.mode != "hub" and ctl.pid is not None and foreground_pid() == ctl.pid
+    start_home_hotkey(asyncio.get_running_loop(), ctl.home, should_capture)
     if not args.no_browser:
         try:
             await ctl.connect()

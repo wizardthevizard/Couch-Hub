@@ -30,7 +30,7 @@ Two looks, switchable in Settings:
 
 - Press **Win**, type **couch**, Enter. Or double-click **Couch Hub** on the desktop.
 - It runs quietly in the background with no console window. Opening it again just brings the hub back.
-- **Settings → Sleep & power → Start with Windows** keeps it running from login, so the phone remote and Ctrl+Alt+H can open the hub any time (it doesn't cover your screen at login).
+- **Settings → Sleep & power → Start with Windows** keeps it running from login, so the phone remote can open the hub any time (it doesn't cover your screen at login).
 - **Close hub** closes the window but keeps Couch Hub ready; **Quit Couch Hub** stops it completely.
 - `start.bat` still runs it with a console window, which is handy if something goes wrong. Quiet runs log to `couch_hub.log`.
 
@@ -44,13 +44,18 @@ The first time Netflix or Prime plays in Brave, Brave asks to enable Widevine (t
 
 ## Controls
 
-| Action | Keyboard | Remote / controller | Phone |
-|---|---|---|---|
-| Move | Arrows | D-pad | D-pad |
-| Open | Enter | OK / A | OK |
-| Back | Esc | Back / B | Back |
-| Settings | S or the Menu key | Start | ☰ |
-| Back to the hub from any app | **Ctrl+Alt+H** | Home button (if it sends the browser-Home key) | ⌂ |
+Four keys, that's it:
+
+| Key | What it does |
+|---|---|
+| **Arrows** | Move |
+| **Enter** | Open |
+| **Esc** | Back (closes Settings) |
+| **Home** | Back to the hub from any app you opened in it |
+
+Home only does this while the hub (or an app opened from it) is in front, so it still works normally everywhere else.
+The mouse works too: point and click, drag the ≡ handles in Settings to reorder.
+A remote's D-pad, OK and Home buttons, a game controller, and the phone remote all map to the same four.
 
 ## Settings
 
