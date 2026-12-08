@@ -41,7 +41,7 @@ Set `"browser": "chrome"` in `apps.json` to use Chrome instead.
 
 ## Settings
 
-- **Look & apps**: switch between Index and Spotlight; reorder apps (OK picks one up, ▲ ▼ move it, OK drops it); hide apps; add any website.
+- **Look & apps**: switch between Index and Spotlight; reorder apps by dragging the three-line handle (or OK, then ↑ ↓, then OK); add any website.
 - **Phone remote**: QR code and link.
 - **Sleep & power**: sleep timer, sleep now, lock, exit the hub.
 
