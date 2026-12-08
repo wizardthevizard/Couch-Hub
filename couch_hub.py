@@ -47,6 +47,29 @@ TV_USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/48.0.2564.82 Safari/537.36 Edge/20.02",
 ]
+# Runs inside YouTube's TV app: whenever a video plays, switch it to the best quality it offers
+# (instead of "Auto", which drops resolution to save bandwidth).
+YT_BEST_QUALITY_JS = r"""
+(() => {
+  if (window.__couchBestQuality) return; window.__couchBestQuality = true;
+  const ORDER = ['highres','hd2880','hd2160','hd1440','hd1080','hd720','large','medium','small','tiny'];
+  const rank = q => { const i = ORDER.indexOf(q); return i < 0 ? 99 : i; };
+  setInterval(() => {
+    for (const p of document.querySelectorAll('.html5-video-player, #movie_player')) {
+      try {
+        if (typeof p.getAvailableQualityLevels !== 'function') continue;
+        const levels = p.getAvailableQualityLevels().filter(q => q !== 'auto').sort((a, b) => rank(a) - rank(b));
+        if (!levels.length) continue;
+        const best = levels[0];
+        if (typeof p.getPlaybackQuality === 'function' && p.getPlaybackQuality() === best) continue;
+        if (typeof p.setPlaybackQualityRange === 'function') p.setPlaybackQualityRange(best, best);
+        if (typeof p.setPlaybackQuality === 'function') p.setPlaybackQuality(best);
+      } catch (e) {}
+    }
+  }, 1500);
+})();
+"""
+
 UNSUPPORTED_PHRASES = ("no longer fully supports", "no longer supports youtube", "isn't supported on this device",
                        "not supported on this device")
 
@@ -291,6 +314,7 @@ class BrowserCtl:
         self.reader = asyncio.create_task(self._read(self.ws))
         if self.tv:  # overrides die with the old connection; re-apply
             await self.call("Emulation.setUserAgentOverride", {"userAgent": self.tv_ua})
+            await self.call("Page.addScriptToEvaluateOnNewDocument", {"source": YT_BEST_QUALITY_JS})
 
     async def _read(self, ws):
         try:
@@ -371,6 +395,8 @@ class BrowserCtl:
                 await self._drop_session()
             if tv and not self.tv:
                 await self.call("Emulation.setUserAgentOverride", {"userAgent": self.tv_ua})
+                await self.call("Page.enable")
+                await self.call("Page.addScriptToEvaluateOnNewDocument", {"source": YT_BEST_QUALITY_JS})
                 self.tv = True
             await self.call("Page.navigate", {"url": url})
             self.mode = "tv" if tv else "web"
@@ -378,6 +404,22 @@ class BrowserCtl:
                 if self.tv_check and not self.tv_check.done():
                     self.tv_check.cancel()
                 self.tv_check = asyncio.create_task(self._check_tv())
+
+    async def diag(self):
+        js = r"""(() => {
+          const v = document.querySelector('video');
+          const p = [...document.querySelectorAll('.html5-video-player, #movie_player')].find(x => x.getAvailableQualityLevels);
+          let q = null, levels = null;
+          try { q = p && p.getPlaybackQuality(); levels = p && p.getAvailableQualityLevels(); } catch (e) {}
+          let codec = null;
+          try { const s = p && p.getStatsForNerds && p.getStatsForNerds(); codec = s && (s.codecs || s.video_codec || null); } catch (e) {}
+          return {url: location.href, ua: navigator.userAgent.slice(0, 60), dpr: devicePixelRatio,
+                  screen: [screen.width, screen.height], window: [innerWidth, innerHeight],
+                  playing: v ? [v.videoWidth, v.videoHeight] : null, quality: q, levels, codec,
+                  dropped: v && v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().droppedVideoFrames : null};
+        })()"""
+        r = await self.call("Runtime.evaluate", {"expression": js, "returnByValue": True})
+        return r.get("result", {}).get("value")
 
     async def current_url(self):
         try:
@@ -820,6 +862,16 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
         await action(d.get("action"), d)
         return web.json_response({"ok": True})
 
+    async def api_diag(req):
+        if not is_local(req) or req.content_type != "application/json":
+            raise web.HTTPForbidden()
+        d = await req.json()
+        vid = str(d.get("play", ""))
+        if vid and vid.replace("-", "").replace("_", "").isalnum() and len(vid) <= 15:
+            await ctl.open_url(f"https://www.youtube.com/tv#/watch?v={vid}", tv=True)
+            return web.json_response({"ok": True})
+        return web.json_response(await ctl.diag())
+
     async def api_qr(req):
         if not is_local(req):
             raise web.HTTPForbidden()
@@ -899,6 +951,7 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
     app.router.add_post("/api/launch", api_post)
     app.router.add_post("/api/action", api_post)
     app.router.add_get("/api/qr.svg", api_qr)
+    app.router.add_post("/api/diag", api_diag)
     app.router.add_get("/hubws", hub_ws)
     app.router.add_get("/ws", ws_handler)
     app.router.add_static("/icons", HERE / "icons")
