@@ -441,7 +441,7 @@ async function loadConfig(keep = true) {
   const keepId = keep ? (cur()?.id || LS.get("sel")) : null;
   cfg = await (await fetch("/api/config", { cache: "no-store" })).json();
   theme = cfg.theme || "index";
-  document.documentElement.style.setProperty("--acc", cfg.accent || "#d4ff3a");
+  document.documentElement.style.setProperty("--acc", cfg.accent || "#7dd3fc");
   sections = cfg.rows.map(r => ({ title: r.title, tiles: r.tiles })).filter(s => s.tiles.length);
   sec = 0; pos = 0;
   if (keepId) sections.forEach((s, si) => s.tiles.forEach((t, ti) => { if (t.id === keepId) { sec = si; pos = ti; } }));

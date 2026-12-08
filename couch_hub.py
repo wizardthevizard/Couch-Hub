@@ -608,7 +608,7 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
         if not allowed(req):
             raise web.HTTPForbidden()
         cfg = load_cfg()
-        out = {"theme": cfg.get("theme", "index"), "accent": cfg.get("accent", "#d4ff3a"),
+        out = {"theme": cfg.get("theme", "index"), "accent": cfg.get("accent", "#7dd3fc"),
                "rows": cfg.get("rows", []), "browser": ctl.name,
                "browsers": {b: bool(find_exact(b)) for b in BROWSERS},
                "autostart": IS_WIN and autostart_lnk().exists(), "windows": IS_WIN}
