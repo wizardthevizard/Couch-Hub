@@ -7,6 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Couch Remote</title>
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/app/couch-hub-192.png">
+<link rel="apple-touch-icon" href="/icons/app/couch-hub-180.png">
+<script>/* home-screen install: the manifest carries this remote's private link */
+document.write('<link rel="manifest" href="/manifest.webmanifest?t=' + encodeURIComponent(new URLSearchParams(location.search).get("t") || "") + '">');</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>

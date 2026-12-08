@@ -370,6 +370,62 @@ class BrowserCtl:
         self.ws, self.tv, self.mode = None, False, "hub"
 
 
+# ============================================================ Windows shortcuts
+APP_ICON = HERE / "icons" / "app" / "couch-hub.ico"
+LAUNCHER = HERE / "launch.pyw"
+
+
+def pythonw():
+    p = Path(sys.executable).with_name("pythonw.exe")
+    return str(p if p.exists() else sys.executable)
+
+
+def make_shortcut(lnk, args=""):
+    """Create a Windows .lnk that runs the quiet launcher, with the Couch Hub icon."""
+    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:CH_LNK);"
+          "$s.TargetPath=$env:CH_TARGET;$s.Arguments=$env:CH_ARGS;$s.WorkingDirectory=$env:CH_DIR;"
+          "$s.IconLocation=$env:CH_ICON;$s.Description='Couch Hub: TV-style launcher';$s.Save()")
+    env = dict(os.environ, CH_LNK=str(lnk), CH_TARGET=pythonw(),
+               CH_ARGS=f'"{LAUNCHER}" {args}'.strip(), CH_DIR=str(HERE), CH_ICON=f"{APP_ICON},0")
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                   env=env, check=True, creationflags=0x08000000)
+
+
+def startmenu_dir():
+    return Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+
+
+def autostart_lnk():
+    return startmenu_dir() / "Startup" / "Couch Hub.lnk"
+
+
+def desktop_dir():
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+                         capture_output=True, text=True, creationflags=0x08000000).stdout.strip()
+    return Path(out) if out else Path.home() / "Desktop"
+
+
+def install_shortcuts():
+    if not IS_WIN:
+        print("Shortcuts are only created on Windows.")
+        return
+    made = []
+    for lnk in (startmenu_dir() / "Couch Hub.lnk", desktop_dir() / "Couch Hub.lnk"):
+        make_shortcut(lnk)
+        made.append(str(lnk))
+    print("Created:\n  " + "\n  ".join(made))
+
+
+def set_autostart(on):
+    if not IS_WIN:
+        return
+    lnk = autostart_lnk()
+    if on:
+        make_shortcut(lnk, "--background")
+    elif lnk.exists():
+        lnk.unlink()
+
+
 # ============================================================ misc helpers
 def lan_ip():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -506,6 +562,9 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
                 await broadcast({"t": "menu"})
         elif name == "exit":
             await ctl.close()
+        elif name == "quit":                      # stop everything: hub window and this server
+            await ctl.close()
+            asyncio.get_running_loop().call_later(0.5, os._exit, 0)
         elif name == "sleep":
             await set_sleep(0)
             sleep_pc(dry)
@@ -530,6 +589,17 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
             raise web.HTTPForbidden(text="Wrong or missing token. Scan the QR code again.")
         return web.FileResponse(HERE / "remote.html", headers={"Cache-Control": "no-store"})
 
+    async def manifest(req):
+        if not allowed(req):
+            raise web.HTTPForbidden()
+        return web.json_response({
+            "name": "Couch Remote", "short_name": "Couch Remote",
+            "start_url": f"/remote?t={token}", "display": "standalone",
+            "background_color": "#0b0c10", "theme_color": "#0b0c10",
+            "icons": [{"src": "/icons/app/couch-hub-192.png", "sizes": "192x192", "type": "image/png"},
+                      {"src": "/icons/app/couch-hub-512.png", "sizes": "512x512", "type": "image/png"}]},
+            content_type="application/manifest+json")
+
     async def root(req):
         raise web.HTTPFound("/hub" if is_local(req) else f"/remote?t={req.query.get('t', '')}")
 
@@ -540,7 +610,8 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
         cfg = load_cfg()
         out = {"theme": cfg.get("theme", "index"), "accent": cfg.get("accent", "#d4ff3a"),
                "rows": cfg.get("rows", []), "browser": ctl.name,
-               "browsers": {b: bool(find_exact(b)) for b in BROWSERS}}
+               "browsers": {b: bool(find_exact(b)) for b in BROWSERS},
+               "autostart": IS_WIN and autostart_lnk().exists(), "windows": IS_WIN}
         if is_local(req):
             out["phone_url"] = phone_url
         return web.json_response(out)
@@ -552,6 +623,11 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
         cfg = load_cfg()
         if d.get("theme") in ("index", "spotlight"):
             cfg["theme"] = d["theme"]
+        if "autostart" in d:
+            try:
+                set_autostart(bool(d["autostart"]))
+            except Exception as e:
+                return web.json_response({"ok": False, "error": str(e)})
         switch_to = None
         if d.get("browser") in BROWSERS and d["browser"] != ctl.name:
             exe = find_exact(d["browser"])
@@ -668,6 +744,7 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
     app.router.add_get("/", root)
     app.router.add_get("/hub", hub_page)
     app.router.add_get("/remote", remote_page)
+    app.router.add_get("/manifest.webmanifest", manifest)
     app.router.add_get("/api/config", api_config)
     app.router.add_post("/api/config", api_save)
     app.router.add_post("/api/launch", api_post)
@@ -700,7 +777,11 @@ async def amain(args):
     inp = DryInput() if args.dry_run else RealInput()
     runner = web.AppRunner(make_app(cfg_path, token, phone_url, inp, ctl, args.dry_run))
     await runner.setup()
-    await web.TCPSite(runner, "0.0.0.0", args.port).start()
+    try:
+        await web.TCPSite(runner, "0.0.0.0", args.port).start()
+    except OSError:
+        print(f"  Port {args.port} is busy: Couch Hub is probably already running.")
+        return
 
     print("\n  Couch Hub is running")
     print(f"  Browser : {ctl.name or ''} {ctl.exe or 'NOT FOUND'}")
@@ -726,6 +807,9 @@ async def amain(args):
 
 
 def main():
+    if sys.stdout is None:   # started with pythonw (no console): log to a file instead
+        log = open(HERE / "couch_hub.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = log
     ap = argparse.ArgumentParser(description="Couch Hub")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--cdp-port", type=int, default=9333)
@@ -734,8 +818,13 @@ def main():
     ap.add_argument("--no-browser", action="store_true", help="phone remote only, don't open the hub")
     ap.add_argument("--dry-run", action="store_true", help="print inputs instead of pressing keys")
     ap.add_argument("--new-token", action="store_true", help="make a new phone link")
+    ap.add_argument("--install", action="store_true", help="create Start menu and desktop shortcuts, then exit")
+    args = ap.parse_args()
+    if args.install:
+        install_shortcuts()
+        return
     try:
-        asyncio.run(amain(ap.parse_args()))
+        asyncio.run(amain(args))
     except KeyboardInterrupt:
         pass
 

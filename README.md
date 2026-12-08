@@ -18,13 +18,21 @@ Two looks, switchable in Settings:
 ## Setup
 
 1. Install Python 3.10+ from python.org and tick **Add Python to PATH**.
-2. Download or clone this folder, then double-click **start.bat**.
-   The first run installs the packages and opens the hub full screen in Brave.
-3. If Windows Firewall asks, allow **Private networks**, and make sure your Wi-Fi is set to Private.
-4. Sign in to Netflix, Prime and the rest once inside the hub.
+2. Download or clone this folder somewhere it can stay (e.g. `Documents\Couch-Hub`).
+3. Double-click **install.bat** once. It installs the packages, adds **Couch Hub** to the Start menu and the desktop (with its icon), and opens the hub.
+4. If Windows Firewall asks, allow **Private networks**, and make sure your Wi-Fi is set to Private.
+5. Sign in to Netflix, Prime and the rest once inside the hub.
    It uses its own browser profile, so the logins stay separate from your normal browser.
-5. For the phone remote, open **Settings → Phone remote** and scan the QR code.
-   In Chrome on the phone, use ⋮ → **Add to Home screen**.
+6. For the phone remote, open **Settings → Phone remote** and scan the QR code.
+   In Chrome on the phone, use ⋮ → **Add to Home screen**: it installs as "Couch Remote" with the Couch Hub icon.
+
+## Opening it every day
+
+- Press **Win**, type **couch**, Enter. Or double-click **Couch Hub** on the desktop.
+- It runs quietly in the background with no console window. Opening it again just brings the hub back.
+- **Settings → Sleep & power → Start with Windows** keeps it running from login, so the phone remote and Ctrl+Alt+H can open the hub any time (it doesn't cover your screen at login).
+- **Close hub** closes the window but keeps Couch Hub ready; **Quit Couch Hub** stops it completely.
+- `start.bat` still runs it with a console window, which is handy if something goes wrong. Quiet runs log to `couch_hub.log`.
 
 **Browser.** The hub runs in **Brave** by default, so Brave Shields block ads and trackers on every site.
 Switch in **Settings → Browser**:
@@ -57,7 +65,6 @@ Everything is saved to `apps.json`, which you can also edit by hand.
 - YouTube opens in its TV interface, so a remote's arrows and OK work everywhere in it.
   If YouTube ever stops showing the TV interface, change `tv_user_agent` in `apps.json`, or remove `"tv": true` from the YouTube tile.
 - Netflix and Prime aren't built for arrow keys, so use the phone touchpad or an air mouse's pointer to pick titles.
-- To start the hub with Windows, put a shortcut to `start.bat` in the Startup folder (Win+R → `shell:startup`).
 - The phone link contains a secret key. Run `start.bat --new-token` to make a new one.
   Use it on your home Wi-Fi only.
 

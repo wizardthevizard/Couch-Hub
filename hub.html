@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Couch Hub</title>
+<link rel="icon" type="image/svg+xml" href="/icons/app/couch-hub.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/app/couch-hub-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -190,6 +192,15 @@ body.dragging,body.dragging .handle{cursor:grabbing}
 .bro small{font-size:var(--t-cap);color:var(--ink3);line-height:1.5}
 .bro .tag{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
 .bro.cur .dot{border:8px solid var(--ink)}
+.setrow{all:unset;cursor:pointer;display:flex;align-items:center;gap:var(--s6);padding:var(--s5) var(--s6);border-radius:var(--r-lg);background:var(--card);outline:1px solid #25262c}
+.setrow:focus{outline:3px solid var(--ink);outline-offset:4px}
+.setrow .tx{flex:1;display:flex;flex-direction:column;gap:var(--s1)}
+.setrow b{font-size:var(--t-lead);font-weight:700}
+.setrow small{font-size:var(--t-cap);color:var(--ink3);line-height:1.5}
+.sw{width:56px;height:32px;border-radius:var(--r-pill);padding:var(--s1);background:#34353b;display:flex;justify-content:flex-start;transition:background .2s;flex-shrink:0}
+.sw i{width:24px;height:24px;border-radius:50%;background:#fff;display:block}
+.setrow.on .sw{background:#3ecf8e;justify-content:flex-end}
+.setrow.na{display:none}
 .note{margin:0;font-size:var(--t-cap);color:var(--ink3)}
 .qrbox{display:flex;gap:var(--s12);align-items:center}
 .qrbox img{width:296px;height:296px;background:#fff;border-radius:var(--r-lg);padding:var(--s4)}
@@ -347,13 +358,17 @@ body.dragging,body.dragging .handle{cursor:grabbing}
         <div class="btns">
           <button class="btn f" data-act="lock">Lock PC</button>
           <button class="btn f" data-act="sleep">Sleep now</button>
-          <button class="btn f" data-act="exit">Exit hub</button>
+          <button class="btn f" data-act="exit">Close hub</button>
         </div>
+        <div class="sh" style="margin-top:16px"><h2>Couch Hub</h2></div>
+        <button class="setrow f" id="autostart"><span class="tx"><b>Start with Windows</b><small>Runs quietly in the background, so your phone remote and the Home key can open the hub any time.</small></span><span class="sw"><i></i></span></button>
+        <div class="btns"><button class="btn f" data-act="quit">Quit Couch Hub</button></div>
       </div>
 
       <div class="pane" id="p-about">
         <div class="sh"><h2>Couch Hub</h2><span>v1.1</span></div>
         <div class="kv">
+          <span>Open Couch Hub</span><span>Search "Couch Hub" in the Start menu, or the desktop shortcut</span>
           <span>Back to hub</span><span>Ctrl+Alt+H, or a remote's Home key</span>
           <span>Settings</span><span>S key, Menu key, controller Start, phone Settings</span>
           <span>Move and open</span><span>Arrows and Enter, D-pad and OK, mouse</span>
@@ -696,8 +711,18 @@ function renderPower() {
     b.onclick = () => api("/api/action", { action: "sleep_in", min: m }).then(() => toast(m ? `Sleeping in ${m} min` : "Sleep timer off"));
     seg.appendChild(b);
   });
+  const as = $("#autostart");
+  as.classList.toggle("on", !!cfg.autostart); as.classList.toggle("na", !cfg.windows);
+  as.onclick = async () => {
+    const on = !cfg.autostart;
+    const r = await api("/api/config", { autostart: on });
+    if (r.ok === false) return toast("Couldn't change that: " + (r.error || ""));
+    cfg.autostart = on; as.classList.toggle("on", on);
+    toast(on ? "Couch Hub will start with Windows" : "Won't start with Windows");
+  };
   $$("#p-power [data-act]").forEach(b => b.onclick = () => {
     const a = b.dataset.act;
+    if (a === "quit") return confirmBox("Quit Couch Hub?", "The hub closes and the phone remote stops working until you open Couch Hub again.", "Quit", () => api("/api/action", { action: "quit" }));
     if (a === "sleep") confirmBox("Sleep the PC?", "You can wake it with the keyboard or mouse.", "Sleep now", () => api("/api/action", { action: "sleep" }));
     else api("/api/action", { action: a });
   });
