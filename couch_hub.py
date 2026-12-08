@@ -677,6 +677,7 @@ async def amain(args):
     if not args.no_browser:
         try:
             await ctl.connect()
+            await ctl._raise(False)          # make sure it's true fullscreen, above the taskbar
         except Exception as e:
             print(f"  Couldn't open the browser ({e}). Open {hub_url} yourself.")
     await asyncio.Event().wait()

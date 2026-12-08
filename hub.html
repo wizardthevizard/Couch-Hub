@@ -429,7 +429,7 @@ function buildSpot() {
     const c = document.createElement("div"); c.className = "chip"; fillChip(c, t);
     const n = document.createElement("span"); n.textContent = t.name;
     d.append(c, n);
-    d.onmouseenter = () => { if (pos !== i) { pos = i; update(); } };
+    d.onmouseenter = () => { if (mouseLive && pos !== i) { pos = i; update(); } };
     d.onclick = () => { pos = i; open(); };
     tr.appendChild(d);
   });
@@ -446,7 +446,7 @@ function buildIdx() {
     const it = document.createElement("div"); it.className = "item";
     it.innerHTML = `<span class="bar"></span><span class="nm anton"></span>`;
     it.querySelector(".nm").textContent = t.name;
-    it.onmouseenter = () => { if (pos !== i) { pos = i; update(); } };
+    it.onmouseenter = () => { if (mouseLive && pos !== i) { pos = i; update(); } };
     it.onclick = () => { pos = i; open(); };
     list.appendChild(it);
   });
@@ -713,9 +713,16 @@ addEventListener("keydown", e => {
   const k = KEYMAP[e.key];
   if (typing && (e.key === " " || e.key === "s" || e.key === "S" || e.key === "Backspace")) return;
   if (!k) return;
-  e.preventDefault(); document.body.classList.add("nocursor"); handle(k);
+  e.preventDefault(); mouseLive = false; document.body.classList.add("nocursor"); handle(k);
 });
-addEventListener("mousemove", () => document.body.classList.remove("nocursor"));
+// hover only selects after the mouse really moves (not when the page loads under a resting pointer)
+let mouseLive = false, lastXY = null;
+addEventListener("mousemove", e => {
+  const xy = e.screenX + "," + e.screenY;
+  if (lastXY === null || xy === lastXY) { lastXY = xy; return; }   // first event just records where the pointer rests
+  lastXY = xy;
+  mouseLive = true; document.body.classList.remove("nocursor");
+});
 addEventListener("wheel", e => { if (!settingsOn() && theme === "index") handle(e.deltaY > 0 ? "down" : "up"); }, { passive: true });
 
 /* game controller */
