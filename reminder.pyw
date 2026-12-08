@@ -55,14 +55,27 @@ def make_btn(text, primary, cmd):
     return b
 
 
+PREV = {"hwnd": None}   # the window you were watching, so focus goes back to it
+
+
+def close():
+    try:
+        import ctypes
+        if PREV["hwnd"]:
+            ctypes.windll.user32.SetForegroundWindow(PREV["hwnd"])
+    except Exception:
+        pass
+    root.destroy()
+
+
 def add15():
     post('{"action":"extend","min":15}')
-    root.destroy()
+    close()
 
 
 def cancel():
     post('{"action":"timer","min":0}')
-    root.destroy()
+    close()
 
 
 buttons = [make_btn("Add 15 minutes", True, add15), make_btn("Cancel timer", False, cancel)]
@@ -85,7 +98,7 @@ root.bind("<Right>", lambda e: move(1))
 root.bind("<Tab>", lambda e: move(1))
 root.bind("<Return>", lambda e: buttons[focus["i"]].cmd())
 root.bind("<space>", lambda e: buttons[focus["i"]].cmd())
-root.bind("<Escape>", lambda e: root.destroy())
+root.bind("<Escape>", lambda e: close())
 paint()
 
 
@@ -93,7 +106,7 @@ def tick():
     left = max(0, int(END - time.time()))
     title.configure(text=f"{VERB} in {left // 60}:{left % 60:02d}")
     if left <= 0:
-        root.destroy()
+        close()
         return
     root.after(500, tick)
 
@@ -105,6 +118,7 @@ def grab_focus():
         user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
         hwnd = user32.GetParent(root.winfo_id()) or root.winfo_id()
         fg = user32.GetForegroundWindow()
+        PREV["hwnd"] = fg
         t1, t2 = user32.GetWindowThreadProcessId(fg, None), kernel32.GetCurrentThreadId()
         user32.AttachThreadInput(t1, t2, True)
         user32.BringWindowToTop(hwnd)

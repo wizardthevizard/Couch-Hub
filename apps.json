@@ -116,7 +116,7 @@
           "name": "Settings",
           "action": "settings",
           "color": "#2a2b31",
-          "blurb": "Switch the look, reorder and hide apps, pair your phone."
+          "blurb": "Switch the look, reorder apps, set a timer, pair your phone."
         },
         {
           "id": "phone",
@@ -130,7 +130,7 @@
           "name": "Sleep PC",
           "action": "sleep",
           "color": "#2a2b31",
-          "blurb": "Put the PC to sleep now."
+          "blurb": "Put the PC to sleep now, or set a timer in Settings."
         },
         {
           "id": "exit",
