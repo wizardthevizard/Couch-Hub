@@ -58,8 +58,8 @@ kbd{font:600 12px Inter,sans-serif;color:var(--ink2);border:1px solid #33343a;bo
 .openbtn{margin-top:var(--s4);height:56px;padding:0 var(--s8);border-radius:var(--r-pill);border:0;background:var(--ink);color:var(--bg);
   font:700 var(--t-body) Inter,sans-serif;display:inline-flex;align-items:center;gap:var(--s3);align-self:flex-start;cursor:pointer;transition:transform .2s var(--ease)}
 .openbtn svg{width:16px;height:16px;transition:transform .2s var(--ease)}
-.openbtn:hover{transform:translateY(-2px)}
-.openbtn:hover svg{transform:translateX(4px)}
+.mouse .openbtn:hover{transform:translateY(-2px)}
+.mouse .openbtn:hover svg{transform:translateX(4px)}
 .openbtn:active{transform:scale(.96)}
 #spot .panel{flex:1;border-radius:var(--r-lg);position:relative;overflow:hidden;transition:background .5s var(--ease)}
 .ring{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.16)}
@@ -79,7 +79,7 @@ kbd{font:600 12px Inter,sans-serif;color:var(--ink2);border:1px solid #33343a;bo
   transition:width .3s var(--ease),height .3s var(--ease),transform .3s var(--ease),box-shadow .3s;outline:3px solid transparent;outline-offset:4px}
 .tile .chip{width:40px;height:40px}
 .tile span{font-size:var(--t-body);font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile:hover{transform:translateY(-4px)}
+.mouse .tile:hover{transform:translateY(-4px)}
 .tile.sel{width:236px;height:140px;outline-color:var(--ink);box-shadow:0 24px 48px rgba(0,0,0,.5)}
 #spot .foot{position:absolute;left:var(--s18);right:var(--s18);bottom:var(--s10);display:flex;justify-content:space-between;align-items:center}
 #spot .next{font-size:var(--t-cap);color:var(--ink3)}
@@ -96,7 +96,7 @@ kbd{font:600 12px Inter,sans-serif;color:var(--ink2);border:1px solid #33343a;bo
 #idx .list{transition:transform .45s var(--ease)}
 .item{display:flex;align-items:center;border-top:1px solid #1a1a1a;padding:var(--s2) 0;height:72px;opacity:.28;cursor:pointer;
   transition:height .4s var(--ease),opacity .3s,transform .25s var(--ease)}
-.item:hover{opacity:.7;transform:translateX(8px)}
+.mouse .item:hover{opacity:.7;transform:translateX(8px)}
 .item .bar{width:0;height:0;background:var(--acc);flex-shrink:0;transition:width .3s var(--ease),height .4s var(--ease),margin .3s var(--ease)}
 .item .nm{font-size:56px;line-height:1;text-transform:uppercase;white-space:nowrap;color:var(--ink);transition:font-size .4s var(--ease),color .3s}
 .item.near{opacity:.52}
@@ -782,7 +782,7 @@ addEventListener("keydown", e => {
   const k = KEYMAP[e.key];
   if (typing && (e.key === " " || e.key === "s" || e.key === "S" || e.key === "Backspace")) return;
   if (!k) return;
-  e.preventDefault(); mouseLive = false; document.body.classList.add("nocursor"); handle(k);
+  e.preventDefault(); mouseLive = false; document.body.classList.remove("mouse"); document.body.classList.add("nocursor"); handle(k);
 });
 // hover only selects after the mouse really moves (not when the page loads under a resting pointer)
 let mouseLive = false, lastXY = null;
@@ -790,7 +790,7 @@ addEventListener("mousemove", e => {
   const xy = e.screenX + "," + e.screenY;
   if (lastXY === null || xy === lastXY) { lastXY = xy; return; }   // first event just records where the pointer rests
   lastXY = xy;
-  mouseLive = true; document.body.classList.remove("nocursor");
+  mouseLive = true; document.body.classList.remove("nocursor"); document.body.classList.add("mouse");
 });
 addEventListener("wheel", e => { if (!settingsOn() && theme === "index") handle(e.deltaY > 0 ? "down" : "up"); }, { passive: true });
 
