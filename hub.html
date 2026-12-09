@@ -479,11 +479,41 @@ function buildIdx() {
   sections[sec].tiles.forEach((t, i) => {
     const it = document.createElement("div"); it.className = "item";
     it.innerHTML = `<span class="bar"></span><span class="nm anton"></span>`;
-    it.querySelector(".nm").textContent = t.name;
+    paintName(it.querySelector(".nm"), t);
+    it.querySelector(".bar").style.background = barColor(t);
     it.onmouseenter = () => { if (mouseLive && pos !== i) { pos = i; update(); } };
     it.onclick = () => { pos = i; open(); };
     list.appendChild(it);
   });
+}
+
+/* ---------- brand colours for app names (a tile can override with textColor or textParts) ---------- */
+const BRAND_TEXT = {
+  youtube: [["You", "#ffffff"], ["Tube", "#ff0033"]],
+  ytmusic: [["YouTube ", "#ffffff"], ["Music", "#ff0033"]],
+  netflix: "#e50914",
+  prime: "#00a8e1",
+  hotstar: "#5b7cff",
+  sonyliv: "#ff7a00",
+  crunchyroll: "#f47521",
+  twitch: "#a970ff",
+  spotify: "#1ed760",
+  steam: "#66c0f4"
+};
+function brandOf(t) { return t.textParts || t.textColor || BRAND_TEXT[t.id] || null; }
+function paintName(el, t) {
+  const b = brandOf(t);
+  el.textContent = ""; el.style.color = "";
+  if (Array.isArray(b) && b.map(p => p[0]).join("") === t.name) {
+    for (const [text, color] of b) { const sp = document.createElement("span"); sp.textContent = text; sp.style.color = color; el.appendChild(sp); }
+  } else {
+    el.textContent = t.name;
+    if (typeof b === "string") el.style.color = b;
+  }
+}
+function barColor(t) {
+  const b = brandOf(t);
+  return Array.isArray(b) ? b[b.length - 1][1] : (b || "var(--acc)");
 }
 
 function fmtWhen(ts) {
@@ -505,7 +535,7 @@ function update() {
     $("#s-track").style.transform = `translateX(${-Math.max(0, (pos - 3) * TILE_STEP)}px)`;
     fillChip($("#s-logo"), t);
     $("#s-label").textContent = `${sections[sec].title} · ${pos + 1} of ${sections[sec].tiles.length}`;
-    const nm = $("#s-name"); nm.textContent = t.name;
+    const nm = $("#s-name"); paintName(nm, t);
     nm.style.fontSize = (t.name.length > 9 ? Math.max(56, Math.floor(880 / t.name.length / 4) * 4) : 104) + "px";
     $("#s-blurb").textContent = t.blurb || "";
     $("#s-panel").style.background = t.color || "#2a2b31";
@@ -520,7 +550,7 @@ function update() {
     });
     $("#i-list").style.transform = `translateY(${-Math.max(0, (pos - 2) * ROW_H)}px)`;
     fillChip($("#i-logo"), t);
-    const nm = $("#i-name"); nm.textContent = t.name;
+    const nm = $("#i-name"); paintName(nm, t);
     nm.style.fontSize = Math.min(64, Math.floor(344 / (0.44 * t.name.length) / 4) * 4) + "px";
     $("#i-blurb").textContent = t.blurb || "";
     $("#i-last").textContent = t.action ? "Not an app" : fmtWhen(lastOpened[t.id]);

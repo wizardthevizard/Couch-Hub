@@ -42,6 +42,10 @@ Switch in **Settings → Browser**:
 
 The first time Netflix or Prime plays in Brave, Brave asks to enable Widevine (the video protection those services need). Click **Enable**.
 
+## Updating
+
+Double-click **update.bat**. It downloads the latest version from GitHub and keeps your `apps.json` (app order, look, browser and other settings). Then quit Couch Hub and open it again.
+
 ## Controls
 
 Four keys, that's it:
