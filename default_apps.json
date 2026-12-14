@@ -20,7 +20,8 @@
           "color": "#c8070f",
           "icon": "netflix.svg",
           "domain": "netflix.com",
-          "blurb": "Series, films and your Continue Watching row."
+          "blurb": "Series and films, in Edge for full HD.",
+          "browser": "edge"
         },
         {
           "id": "prime",
@@ -29,7 +30,8 @@
           "color": "#1172c9",
           "icon": "prime-video.svg",
           "domain": "primevideo.com",
-          "blurb": "Films, series and live cricket."
+          "blurb": "Films, series and live cricket, in Edge for full HD.",
+          "browser": "edge"
         },
         {
           "id": "hotstar",

@@ -328,6 +328,7 @@ class BrowserCtl:
         self.msg_id = 0
         self.pending = {}
         self.pid = None           # the hub browser's main process (owns its window)
+        self.side = None          # a second browser for apps that stream better elsewhere (Netflix/Prime in Edge)
         self.tv = False          # YouTube-TV user agent currently applied
         self.mode = "hub"        # hub | web | tv | app
         self.lock = asyncio.Lock()
@@ -531,7 +532,30 @@ class BrowserCtl:
         except Exception:
             return ""
 
+    def open_side(self, name, exe, url):
+        """Open an app full screen in another browser (own profile), closing any earlier one."""
+        self.close_side()
+        prof = self.profile_root / f"{name}-apps-profile"
+        args = [exe, f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check",
+                "--start-fullscreen", "--autoplay-policy=no-user-gesture-required", f"--app={url}"]
+        kw = {"creationflags": 0x00000008} if IS_WIN else {"start_new_session": True}
+        self.side = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+        self.mode = "app"
+
+    def close_side(self):
+        p, self.side = self.side, None
+        if p and p.poll() is None:
+            try:
+                if IS_WIN:
+                    subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True,
+                                   creationflags=0x08000000)
+                else:
+                    p.terminate()
+            except Exception:
+                pass
+
     async def home(self):
+        self.close_side()                         # stop Netflix/Prime playing in the background
         async with self.lock:
             was_app = self.mode == "app"
             if self.tv:
@@ -575,6 +599,7 @@ class BrowserCtl:
         await self.home()
 
     async def close(self):
+        self.close_side()
         try:
             await self.call("Browser.close")
         except Exception:
@@ -724,6 +749,14 @@ def merge_new_defaults(cfg, cfg_path):
     except Exception:
         return cfg
     have = {t["id"] for r in cfg.get("rows", []) for t in r.get("tiles", [])}
+    by_id = {t["id"]: t for r in defaults.get("rows", []) for t in r["tiles"]}
+    filled = False
+    for r in cfg.get("rows", []):
+        for t in r.get("tiles", []):
+            for k, v in by_id.get(t["id"], {}).items():
+                if k not in t and k in ("browser",):
+                    t[k] = v
+                    filled = True
     seen = set(cfg.get("seen_defaults", have))
     added = []
     for drow in defaults.get("rows", []):
@@ -740,7 +773,7 @@ def merge_new_defaults(cfg, cfg_path):
             row["tiles"].insert(pos, dict(t))
             added.append(t["name"])
     cfg["seen_defaults"] = sorted(seen | have | {t["id"] for r in defaults.get("rows", []) for t in r["tiles"]})
-    if added or "seen_defaults" not in json.loads(cfg_path.read_text(encoding="utf-8")):
+    if added or filled or "seen_defaults" not in json.loads(cfg_path.read_text(encoding="utf-8")):
         cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
     if added:
         print("  added new apps:", ", ".join(added))
@@ -855,7 +888,10 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
         t = tiles().get(tile_id)
         if not t:
             return {"ok": False, "error": "unknown tile"}
-        if t.get("url"):
+        side = t.get("browser")
+        if t.get("url") and side and side != ctl.name and find_exact(side):
+            ctl.open_side(side, find_exact(side), t["url"])
+        elif t.get("url"):
             try:
                 await ctl.open_url(t["url"], tv=bool(t.get("tv")))
             except Exception as e:
