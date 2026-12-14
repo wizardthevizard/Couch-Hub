@@ -56,13 +56,31 @@ YT_BEST_QUALITY_JS = r"""
   // Desktop browsers answer "no" to those, so YouTube falls back to 720p. Ask only about the codec instead.
   // HDR requests (eotf=...) still get "no", so videos stay in normal (SDR) colour.
   window.__couchAsked = [];
+  // Answer like a real 4K SDR TV: realistic limits, "no" to impossible values, unknown options and HDR.
+  // (YouTube sends trick questions such as width=99999; a browser that says "yes" to everything gets 720p.)
+  const LIMITS = {width: [1, 3840], height: [1, 2160], framerate: [1, 60], bitrate: [1, 200000000], channels: [1, 8]};
   const fix = (orig) => (type) => {
     const s = String(type);
     if (window.__couchAsked.length < 60) window.__couchAsked.push(s);
-    if (/eotf\s*=\s*(smpte2084|arib-std-b67)/i.test(s)) return false;
-    const base = s.split(';')[0].trim();
-    const m = s.match(/codecs\s*=\s*("[^"]*"|[^;]*)/i);
-    return orig(m ? base + '; codecs=' + m[1] : base);
+    const parts = s.split(';').map(x => x.trim()).filter(Boolean);
+    const base = parts.shift();
+    let codecs = null;
+    for (const p of parts) {
+      const i = p.indexOf('=');
+      if (i < 0) return false;
+      const k = p.slice(0, i).trim().toLowerCase(), v = p.slice(i + 1).trim().replace(/^"|"$/g, '');
+      if (k === 'codecs') { codecs = v; continue; }
+      if (k in LIMITS) { const n = Number(v); if (!(n >= LIMITS[k][0] && n <= LIMITS[k][1])) return false; continue; }
+      if (k === 'eotf') { if (v !== 'bt709') return false; continue; }
+      if (k === 'cryptoblockformat') { if (v !== 'subsample') return false; continue; }
+      if (k === 'decode-to-texture') { if (v !== 'true' && v !== 'false') return false; continue; }
+      if (k === 'experimental') { if (v !== 'allowed') return false; continue; }
+      if (k === 'tunnelmode') { if (v !== 'false') return false; continue; }
+      return false;                                     // an option a real TV wouldn't know
+    }
+    if (codecs && /^vp09\.\d+\.\d+\.\d+\.\d+\.\d+\.(16|18)\b/.test(codecs)) return false;   // HDR (PQ/HLG)
+    if (codecs && /^av01\.\d+\.\d+[MH]\.10\.\d+\.\d+\.\d+\.(16|18)\b/.test(codecs)) return false;
+    return orig(codecs ? base + '; codecs="' + codecs + '"' : base);
   };
   try { const o = MediaSource.isTypeSupported.bind(MediaSource); MediaSource.isTypeSupported = fix(o); } catch (e) {}
   try {
