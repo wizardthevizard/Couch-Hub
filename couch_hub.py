@@ -966,6 +966,13 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
             raise web.HTTPForbidden()
         d = await req.json()
         vid = str(d.get("play", ""))
+        KEYS = {"Enter": 13, "Escape": 27, "ArrowUp": 38, "ArrowDown": 40, "ArrowLeft": 37, "ArrowRight": 39}
+        if d.get("key") in KEYS:
+            k, code = d["key"], KEYS[d["key"]]
+            for typ in ("rawKeyDown", "keyUp"):
+                await ctl.call("Input.dispatchKeyEvent", {"type": typ, "key": k, "code": k,
+                                                          "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code})
+            return web.json_response({"ok": True})
         if isinstance(d.get("ua"), int) and 0 <= d["ua"] < len(TV_USER_AGENTS):   # try one TV identity
             ctl.tv_ua = TV_USER_AGENTS[d["ua"]]
             if ctl.tv:
@@ -1065,6 +1072,12 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
 # ============================================================ main
 async def amain(args):
     PORT_HOLDER["port"] = args.port
+
+    def quiet(loop, context):
+        if isinstance(context.get("exception"), (ConnectionResetError, ConnectionAbortedError)):
+            return                                  # a phone/page went away mid-connection: harmless
+        loop.default_exception_handler(context)
+    asyncio.get_running_loop().set_exception_handler(quiet)
     cfg_path = Path(args.config).resolve()
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     cfg = merge_new_defaults(cfg, cfg_path)
