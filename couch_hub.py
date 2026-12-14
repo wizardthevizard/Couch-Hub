@@ -55,8 +55,10 @@ YT_BEST_QUALITY_JS = r"""
   // TV apps ask "can you decode this?" with TV-only details (width=, height=, framerate=, bitrate=...).
   // Desktop browsers answer "no" to those, so YouTube falls back to 720p. Ask only about the codec instead.
   // HDR requests (eotf=...) still get "no", so videos stay in normal (SDR) colour.
+  window.__couchAsked = [];
   const fix = (orig) => (type) => {
     const s = String(type);
+    if (window.__couchAsked.length < 60) window.__couchAsked.push(s);
     if (/eotf\s*=\s*(smpte2084|arib-std-b67)/i.test(s)) return false;
     const base = s.split(';')[0].trim();
     const m = s.match(/codecs\s*=\s*("[^"]*"|[^;]*)/i);
@@ -474,7 +476,9 @@ class BrowserCtl:
           try { q = p && p.getPlaybackQuality(); levels = p && p.getAvailableQualityLevels(); } catch (e) {}
           let codec = null;
           try { const s = p && p.getStatsForNerds && p.getStatsForNerds(); codec = s && (s.codecs || s.video_codec || null); } catch (e) {}
-          return {url: location.href, ua: navigator.userAgent.slice(0, 60), dpr: devicePixelRatio,
+          return {fix: !!window.__couchBestQuality, asked: (window.__couchAsked || []).slice(0, 40),
+                  hasH5vcc: typeof window.h5vcc,
+                  url: location.href, ua: navigator.userAgent.slice(0, 60), dpr: devicePixelRatio,
                   screen: [screen.width, screen.height], window: [innerWidth, innerHeight],
                   playing: v ? [v.videoWidth, v.videoHeight] : null, quality: q, levels, codec,
                   dropped: v && v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().droppedVideoFrames : null};
