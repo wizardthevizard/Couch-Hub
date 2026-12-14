@@ -52,6 +52,21 @@ TV_USER_AGENTS = [
 YT_BEST_QUALITY_JS = r"""
 (() => {
   if (window.__couchBestQuality) return; window.__couchBestQuality = true;
+  // TV apps ask "can you decode this?" with TV-only details (width=, height=, framerate=, bitrate=...).
+  // Desktop browsers answer "no" to those, so YouTube falls back to 720p. Ask only about the codec instead.
+  // HDR requests (eotf=...) still get "no", so videos stay in normal (SDR) colour.
+  const fix = (orig) => (type) => {
+    const s = String(type);
+    if (/eotf\s*=\s*(smpte2084|arib-std-b67)/i.test(s)) return false;
+    const base = s.split(';')[0].trim();
+    const m = s.match(/codecs\s*=\s*("[^"]*"|[^;]*)/i);
+    return orig(m ? base + '; codecs=' + m[1] : base);
+  };
+  try { const o = MediaSource.isTypeSupported.bind(MediaSource); MediaSource.isTypeSupported = fix(o); } catch (e) {}
+  try {
+    const o = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (t) { return fix(x => o.call(this, x))(t) ? 'probably' : ''; };
+  } catch (e) {}
   const ORDER = ['highres','hd2880','hd2160','hd1440','hd1080','hd720','large','medium','small','tiny'];
   const rank = q => { const i = ORDER.indexOf(q); return i < 0 ? 99 : i; };
   setInterval(() => {
