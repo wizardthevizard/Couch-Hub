@@ -70,6 +70,42 @@ YT_BEST_QUALITY_JS = r"""
 })();
 """
 
+# Runs inside every app opened from the hub: Backspace (when not typing) goes back a page, or to the hub from
+# the app's first page; a small "Couch Hub" button appears in the corner when the mouse moves.
+BACK_JS = r"""
+(() => {
+  if (window.__couchBack) return; window.__couchBack = true;
+  if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && /^\/(hub|remote)/.test(location.pathname)) return;  // the hub itself
+  const call = m => { try { window.couchHub && window.couchHub(m); } catch (e) {} };
+  const ytTV = location.hostname.endsWith('youtube.com') && /^\/tv/.test(location.pathname);
+  addEventListener('keydown', e => {
+    if (e.key !== 'Backspace' || ytTV) return;            // YouTube's TV app has its own Back on Backspace/Esc
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault(); e.stopImmediatePropagation(); call('back');
+  }, true);
+  const make = () => {
+    if (document.getElementById('__couch_home')) return;
+    const b = document.createElement('button');
+    b.id = '__couch_home'; b.type = 'button'; b.textContent = '\u2190  Couch Hub';
+    Object.assign(b.style, {position: 'fixed', top: '16px', left: '16px', zIndex: '2147483647', padding: '12px 20px',
+      borderRadius: '999px', border: '1px solid rgba(255,255,255,.22)', background: 'rgba(11,12,16,.82)', color: '#f2efe9',
+      font: '600 16px Inter, "Segoe UI", system-ui, sans-serif', cursor: 'pointer', opacity: '0', pointerEvents: 'none',
+      transition: 'opacity .25s, transform .2s', backdropFilter: 'blur(12px)'});
+    b.onmouseenter = () => { b.style.transform = 'translateX(2px)'; };
+    b.onmouseleave = () => { b.style.transform = ''; };
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); call('home'); };
+    document.documentElement.appendChild(b);
+    let timer;
+    addEventListener('mousemove', () => {
+      b.style.opacity = '1'; b.style.pointerEvents = 'auto'; clearTimeout(timer);
+      timer = setTimeout(() => { if (!b.matches(':hover')) { b.style.opacity = '0'; b.style.pointerEvents = 'none'; } }, 2500);
+    }, {passive: true});
+  };
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', make); else make();
+})();
+"""
+
 UNSUPPORTED_PHRASES = ("no longer fully supports", "no longer supports youtube", "isn't supported on this device",
                        "not supported on this device")
 
@@ -312,6 +348,13 @@ class BrowserCtl:
         self.target_id = pages[0]["id"]
         self.ws = await self.session.ws_connect(pages[0]["webSocketDebuggerUrl"], max_msg_size=0)
         self.reader = asyncio.create_task(self._read(self.ws))
+        try:  # Back key + "Couch Hub" button in every app page
+            await self.call("Runtime.enable")
+            await self.call("Runtime.addBinding", {"name": "couchHub"})
+            await self.call("Page.enable")
+            await self.call("Page.addScriptToEvaluateOnNewDocument", {"source": BACK_JS})
+        except Exception as e:
+            print("  (back button setup failed:", e, ")")
         if self.tv:  # overrides die with the old connection; re-apply
             await self.call("Emulation.setUserAgentOverride", {"userAgent": self.tv_ua})
             await self.call("Page.addScriptToEvaluateOnNewDocument", {"source": YT_BEST_QUALITY_JS})
@@ -321,6 +364,9 @@ class BrowserCtl:
             async for m in ws:
                 if m.type == WSMsgType.TEXT:
                     d = json.loads(m.data)
+                    if d.get("method") == "Runtime.bindingCalled" and d["params"].get("name") == "couchHub":
+                        asyncio.create_task(self._from_page(d["params"].get("payload")))
+                        continue
                     f = self.pending.pop(d.get("id"), None)
                     if f and not f.done():
                         if "error" in d:
@@ -420,6 +466,26 @@ class BrowserCtl:
         })()"""
         r = await self.call("Runtime.evaluate", {"expression": js, "returnByValue": True})
         return r.get("result", {}).get("value")
+
+    async def _from_page(self, what):
+        try:
+            if what == "home":
+                await self.home()
+            elif what == "back":
+                await self.back()
+        except Exception as e:
+            print("  (page action failed:", e, ")")
+
+    async def back(self):
+        """One page back inside the app; from the app's first page, back to the hub."""
+        h = await self.call("Page.getNavigationHistory")
+        i, entries = h["currentIndex"], h["entries"]
+        if entries[i]["url"].startswith(self.hub_url):
+            return
+        if i <= 0 or entries[i - 1]["url"].startswith(self.hub_url) or entries[i - 1]["url"] == "about:blank":
+            await self.home()
+        else:
+            await self.call("Page.navigateToHistoryEntry", {"entryId": entries[i - 1]["id"]})
 
     async def current_url(self):
         try:
@@ -611,6 +677,39 @@ def lock_pc(inp, dry):
 PORT_HOLDER = {"port": 8765}
 
 
+def merge_new_defaults(cfg, cfg_path):
+    """Apps that ship in a later update are added to an existing apps.json once (never re-added if removed)."""
+    path = HERE / "default_apps.json"
+    if not path.exists():
+        return cfg
+    try:
+        defaults = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return cfg
+    have = {t["id"] for r in cfg.get("rows", []) for t in r.get("tiles", [])}
+    seen = set(cfg.get("seen_defaults", have))
+    added = []
+    for drow in defaults.get("rows", []):
+        row = next((r for r in cfg["rows"] if r.get("title") == drow["title"]), None)
+        if row is None:
+            row = {"title": drow["title"], "tiles": []}
+            cfg["rows"].insert(max(0, len(cfg["rows"]) - 1), row)   # before System
+        ids = [t["id"] for t in drow["tiles"]]
+        for t in drow["tiles"]:
+            if t["id"] in seen or t["id"] in have:
+                continue
+            prev = ids[:ids.index(t["id"])]
+            pos = max([i + 1 for i, x in enumerate(row["tiles"]) if x["id"] in prev], default=len(row["tiles"]))
+            row["tiles"].insert(pos, dict(t))
+            added.append(t["name"])
+    cfg["seen_defaults"] = sorted(seen | have | {t["id"] for r in defaults.get("rows", []) for t in r["tiles"]})
+    if added or "seen_defaults" not in json.loads(cfg_path.read_text(encoding="utf-8")):
+        cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    if added:
+        print("  added new apps:", ", ".join(added))
+    return cfg
+
+
 # ============================================================ web app
 def make_app(cfg_path, token, phone_url, inp, ctl, dry):
     WARN_SECS = 5 * 60
@@ -762,8 +861,8 @@ def make_app(cfg_path, token, phone_url, inp, ctl, dry):
         elif name == "back":
             if ctl.mode in ("tv", "app"):
                 inp.press(["esc"])
-            elif not (await ctl.current_url()).startswith(ctl.hub_url):
-                inp.press(["alt", "left"])
+            else:
+                await ctl.back()
 
     # ---- pages
     async def hub_page(req):
@@ -968,6 +1067,7 @@ async def amain(args):
     PORT_HOLDER["port"] = args.port
     cfg_path = Path(args.config).resolve()
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    cfg = merge_new_defaults(cfg, cfg_path)
     token = load_token(args.new_token)
     phone_url = f"http://{lan_ip()}:{args.port}/remote?t={token}"
     hub_url = f"http://127.0.0.1:{args.port}/hub"

@@ -52,6 +52,14 @@
           "blurb": "Shows, live sport and originals."
         },
         {
+          "id": "airtel",
+          "name": "Airtel Xstream",
+          "url": "https://www.airtelxstream.in",
+          "color": "#c40000",
+          "domain": "airtelxstream.in",
+          "blurb": "Movies, shows and live TV from Airtel Xstream Play."
+        },
+        {
           "id": "crunchyroll",
           "name": "Crunchyroll",
           "url": "https://www.crunchyroll.com",

@@ -31,6 +31,7 @@ Two looks, switchable in Settings:
 - Press **Win**, type **couch**, Enter. Or double-click **Couch Hub** on the desktop.
 - It runs quietly in the background with no console window. Opening it again just brings the hub back.
 - **Settings → Sleep & power → Start with Windows** keeps it running from login, so the phone remote can open the hub any time (it doesn't cover your screen at login).
+- **Back:** Backspace (when not typing), your mouse's back button, or the remote's Back goes back a page, and from an app's first page back to Couch Hub. Moving the mouse in any app shows a small **← Couch Hub** button.
 - **Close hub** closes the window but keeps Couch Hub ready; **Quit Couch Hub** stops it completely.
 - `start.bat` still runs it with a console window, which is handy if something goes wrong. Quiet runs log to `couch_hub.log`.
 
@@ -54,7 +55,8 @@ Four keys, that's it:
 |---|---|
 | **Arrows** | Move |
 | **Enter** | Open |
-| **Esc** | Back (closes Settings) |
+| **Esc** | Close Settings; exit video fullscreen |
+| **Backspace** | Back a page in an app; from its first page, back to the hub |
 | **Home** | Back to the hub from any app you opened in it |
 
 Home only does this while the hub (or an app opened from it) is in front, so it still works normally everywhere else.
